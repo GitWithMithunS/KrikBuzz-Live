@@ -1,5 +1,9 @@
 package com.krickbuzz.backend.ai;
 
+import com.krickbuzz.backend.ai.provider.AiProvider;
+import com.krickbuzz.backend.ai.provider.AiProviderException;
+import com.krickbuzz.backend.ai.service.AiRouter;
+
 import static org.junit.jupiter.api.Assertions.*;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;

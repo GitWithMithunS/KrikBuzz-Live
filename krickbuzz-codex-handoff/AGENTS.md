@@ -105,6 +105,9 @@ Do not silently implement T20-only assumptions. Before implementing the simulato
 
 ### Backend
 - Use constructor injection.
+- Use Spring Data JPA as the standard persistence approach. Keep one mapped entity per Java file under each domain's `entity` package, Spring Data interfaces and persistence coordination under `repository`, and API request/response types under `dto`. Place controllers, services, domain rules, and WebSocket adapters in their matching feature-local packages when they exist.
+- Keep Flyway as the schema authority. Do not expose entities as API responses or put cricket business rules in repositories.
+- Give each hand-written method a short, plain-language comment describing its job. Keep comments current when behavior changes.
 - Keep controllers thin; business logic belongs in application/domain services.
 - Use DTOs for API input/output; do not expose JPA entities directly.
 - Validate requests with Jakarta Validation.
@@ -171,6 +174,12 @@ Do not claim a requirement is complete because code compiles. Report the test ev
 - Do not add unrelated refactors.
 - Do not silently change the required API contract.
 - If requirements conflict, stop and ask instead of guessing.
+
+### Workspace and tool boundary
+- Broad computer or filesystem access does not expand this project's scope. Edit only files needed for Krickbuzz Live, primarily under `D:\Mithun S\Company Assessments\AccioJobs Ai Hackathon\Krikbuzz Live`. Do not change other projects or unrelated files in the parent directory.
+- Prefer tools and integrations already available for this project, including the repository's Maven/npm tooling and connected application tools where relevant.
+- Use shell or command execution only for Krickbuzz Live work, such as inspecting its files, running its builds and tests, and checking its local development services. Do not use `cmd`, PowerShell, or other command runners for unrelated work.
+- If a required edit is outside the project directory, explain the exact file and reason before making the change.
 
 ### At the end of each task
 1. Run relevant tests/build/lint commands.

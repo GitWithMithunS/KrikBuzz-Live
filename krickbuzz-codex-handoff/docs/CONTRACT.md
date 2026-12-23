@@ -1,6 +1,6 @@
 # Phase 1 contract — approved baseline
 
-This document records the approved implementation baseline. It does not claim these APIs or tables exist yet. Initial simulator scope is T20 and ODI; Test is deferred.
+This document records the approved implementation baseline. Phases 2–5 are implemented; later-phase APIs and tables below remain proposals. Initial simulator scope is T20 and ODI; Test is deferred.
 
 ## Module boundaries
 
@@ -16,7 +16,7 @@ This document records the approved implementation baseline. It does not claim th
 - `chat_messages`: user, match, cycle, text, moderation state, created time. Only accepted messages are persisted for fan display.
 - `ball_commentary`: delivery ID unique, state, text, provider, updated time. Uniqueness prevents duplicate commentary from retries.
 - `players`: stable player ID within a match cycle, team, display name (`Player 1`, `Player 2`, etc. until named rosters exist), batting position and bowling eligibility. Unique `(match_id, cycle, team, display_name)`.
-- `player_match_summaries`: one row per player per completed cycle, with batting runs, balls faced, fours, sixes, dismissal, bowling legal balls, runs conceded, wickets, wides, no-balls, catches and run-outs. Unique `(match_id, cycle, player_id)`. The stored summary is derived from persisted deliveries, not AI output.
+- `player_match_summaries`: one row per player per cycle, initialized with the roster and updated transactionally with each persisted delivery. At completion it is the final batting, bowling and fielding summary. Unique `(match_id, cycle, player_id)`. AI never supplies these values.
 
 Use Flyway migrations and `ddl-auto=validate`. Database constraints back service checks. No JPA entity is exposed directly as an API response.
 
@@ -38,7 +38,7 @@ All JSON uses camelCase. Success bodies always retain the required fields below.
 | `GET /api/matches` | none | `200 {"matches":[{"id":string,"cycle":integer,"format":"T20"|"ODI","status":string,"teams":[string,string],"innings":integer,"score":{"runs":integer,"wickets":integer,"legalBalls":integer,"overs":string}}]}` | none |
 | `GET /api/matches/{id}/balls?since=N` | nonnegative integer `since`, default 0 | `200 {"balls":[...],"lastSeq":integer}`; every persisted `seq>N` ascending | 400 bad `since`, 404 match |
 | `GET /api/matches/{id}/cycles` | none | `200 {"cycles":[{"cycle":integer,"format":string,"status":string,"result":string|null,"completedAt":string|null}]}` ordered newest first | 404 match |
-| `GET /api/matches/{id}/cycles/{cycle}/summary` | none | `200 {"matchId":string,"cycle":integer,"format":string,"result":string,"teams":[...],"players":[...]}` from persisted statistics | 404 unknown cycle, 409 cycle not complete |
+| `GET /api/matches/{id}/cycles/{cycle}/summary` | none | `200 {"matchId":string,"cycle":integer,"format":string,"result":string,"teams":[...],"innings":[...],"players":[...]}` from persisted statistics | 404 unknown cycle, 409 cycle not complete |
 | `POST /api/matches/{id}/predictions` | `innings,over,bucket` | `201 {"prediction":{"id":string,"innings":integer,"over":integer,"bucket":string,"status":"OPEN"}}` | 400 invalid input, 401 auth, 404 match, 409 duplicate/locked |
 | `GET /api/matches/{id}/leaderboard` | none | `200 {"entries":[{"userId":string,"name":string,"points":integer,"rank":integer}]}` | 404 match |
 | `POST /api/matches/{id}/chat` | `text` | `201 {"message":{"id":string,"text":string,"createdAt":string,"user":...}}` | 401 auth, 404 match, 422 moderated, 429 rate limit, 503 moderation uncertain |
@@ -49,16 +49,21 @@ Proposed error shape: `{"error":{"code":string,"message":string,"details":object
 
 ## Ball event proposal
 
-External `over` is zero-based. `ball` is 1–6 for legal deliveries within the over; an illegal delivery repeats the pending legal-ball number. `innings` is one-based. `seq` is a positive integer, monotonic for the match ID across cycles. REST balls and WebSocket ball events share fields: `type:"ball"`, `matchId`, `cycle`, `seq`, `innings`, `over`, `ball`, `batterRuns`, `extras:{wide,noBall,bye,legBye,penalty}`, `totalRuns`, `legalDelivery`, `wicket`, `score:{runs,wickets,legalBalls,overs}`, `occurredAt`. `score.overs` is display text such as `4.2`, derived from `legalBalls`; it is never a decimal number. Commentary is a separate later event `{type:"commentary",matchId,seq,text,source}` keyed by `seq`; it cannot delay the ball event.
+External `over` is zero-based. `ball` is 1–6 for legal deliveries within the over; an illegal delivery repeats the pending legal-ball number. `innings` is one-based. `seq` is a positive integer, monotonic for the match ID across cycles. REST balls and WebSocket ball events share fields: `type:"ball"`, `matchId`, `cycle`, `seq`, `innings`, `deliveryIndex`, `strikerId`, `nonStrikerId`, `bowlerId`, nullable `fielderId`, `over`, `ball`, `batterRuns`, `extras:{wide,noBall,bye,legBye,penalty}`, `totalRuns`, `legalDelivery`, `wicket`, nullable `wicketKind`, `score:{runs,wickets,legalBalls,overs}`, `occurredAt`. `score.overs` is display text such as `4.2`, derived from `legalBalls`; it is never a decimal number. Commentary is a separate later event `{type:"commentary",matchId,seq,text,source}` keyed by `seq`; it cannot delay the ball event.
 
-## Realtime and security proposal
+## Realtime and security contract
 
-`/ws?matchId={id}&since={seq}` is public and read-only for live ball events. Predictions and chat writes remain protected REST calls. Subscribe in buffering mode before reading a persisted high-water sequence; replay `(since, highWater]`, drain buffered committed events in order with duplicate filtering, then atomically enter live mode. Bound each connection queue; disconnect slow consumers so they reconnect and replay from MySQL. A client ignores any `seq<=lastAppliedSeq`. Heartbeat and reconnect backoff are specified during Phase 4. The in-memory fan-out is single-instance only; MySQL is the replay authority.
+`/ws?matchId={id}&since={seq}` is public and read-only for live ball events. Both query parameters are required; `since` is a nonnegative integer. The handshake returns HTTP 400 for invalid parameters and 404 for an unknown match. A client text message closes the connection with WebSocket code 1008. Predictions and chat writes remain protected REST calls.
+
+The server registers a client before reading a persisted high-water sequence. It replays `(since, highWater]` from MySQL in batches of 256, ordered by `seq`, while after-commit notifications occupy one coalesced wakeup slot. After replay, each wakeup fetches every later committed ball by sequence. The client worker is the only writer to its socket; it checks for gaps and ignores duplicate wakeups. A failed or slow send closes that connection with code 1011. The configured send threshold is two seconds; a watchdog requests closure if a send is still in progress beyond it. Socket behavior during a blocked transport write is container dependent. MySQL remains the replay authority.
+
+The server pings an idle connection after 30 seconds and closes it if no pong arrives within ten more seconds. The frontend should reconnect with its last applied `seq`, ignore any `seq<=lastAppliedSeq`, and use jittered exponential backoff starting near 500 ms and capped near 30 seconds. The in-memory fan-out is single-instance only. A process crash can interrupt live notification, but a reconnect replays persisted balls.
 
 ## Auth, predictions, chat and AI proposals
 
 - Signup always creates a FAN. JWT uses a stable user ID subject, role claim, issue/expiry times, short expiry and server-side signature verification. No refresh endpoint initially. The first ADMIN is inserted manually in MySQL outside the application, using a password hash and the approved user schema. There is no public ADMIN signup path.
 - Prediction target is a future over; it locks at the first delivery of that over. Score only after the over completes, including innings termination mid-over. Buckets are exactly `0-5`, `6-10`, `11+`; exact awards 10, adjacent 3, otherwise 0. Rank by points descending, then earliest time reaching that score, then user ID.
+- A target can be in the live innings or the future second innings of the current cycle, within the format's over limit. A started over is locked even if its first delivery was a wide or no-ball. A target that never begins before its innings ends becomes `VOID` and awards no points. Points and leaderboard entries accumulate across all preserved cycles of `demo`; a zero-point tie uses first submission time, then user ID. Settlement is asynchronous after match commit and retried from stored outcomes.
 - Chat limit is a rolling ten-second window per user: reject the sixth accepted submission in the window with 429. Moderate before persistence and broadcast. Rejected abuse returns 422; provider outage with uncertain safety returns 503. A definite deterministic violation remains rejected.
 - Gemini is primary, Groq fallback. One retry per provider for transient errors, with separate circuit breakers. Commentary is queued after delivery commit and is unique per delivery; deterministic fallback records its source. Ask the Match obtains facts from match services, including completed-cycle player summaries, and never accepts invented statistics. If a previous match or statistic is unavailable, it says so. AI tests use fake providers.
 - Local deployment uses one Spring Boot instance and MySQL. Secrets remain environment supplied or in the ignored local properties file. No broker or distributed transaction is assumed.

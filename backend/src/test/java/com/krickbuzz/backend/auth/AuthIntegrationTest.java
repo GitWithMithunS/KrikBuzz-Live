@@ -1,5 +1,8 @@
 package com.krickbuzz.backend.auth;
 
+import com.krickbuzz.backend.auth.entity.UserAccount;
+import com.krickbuzz.backend.auth.repository.UserRepository;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -13,7 +16,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
 
-@SpringBootTest(properties = "JWT_SECRET=test-only-jwt-secret-32-bytes-minimum-123456")
+@SpringBootTest(properties = {"JWT_SECRET=test-only-jwt-secret-32-bytes-minimum-123456", "match.simulator.enabled=false"})
 @AutoConfigureMockMvc
 class AuthIntegrationTest {
     @Autowired MockMvc mvc;

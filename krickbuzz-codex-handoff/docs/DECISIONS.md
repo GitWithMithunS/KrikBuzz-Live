@@ -61,6 +61,35 @@ Record important decisions here. New decisions should include date, status, cont
 - Decision: Preserve every completed `demo` cycle and expose its result and per-player batting, bowling and fielding summary. Placeholder player names are acceptable until roster names are provided. Derive and persist summaries from authoritative deliveries, and use them to answer questions about elapsed matches.
 - Consequence: Deliveries must identify participating players and remain available for audit. AI must never calculate official player totals.
 
+### D-018 — Demo format rotation
+- Status: Accepted
+- Decision: Start `demo` with T20 and alternate T20 and ODI for subsequent completed cycles. Preserve prior cycles and keep sequence numbers increasing across them.
+
+### D-019 — Phase 3 persistence and publication boundary
+- Status: Implemented and verified locally
+- Decision: Use one transactional MySQL sequence row for `demo`, store each delivery and its score/player updates in the same transaction, and publish a `BallCommitted` application event after commit. The simulator runs every two seconds by default and resumes from stored state after restart.
+- Consequence: In-memory events are single-instance hints for later WebSocket delivery; MySQL history remains authoritative. A failed transaction cannot publish its ball through the after-commit hook.
+
+### D-020 — Phase 4 WebSocket handoff
+- Status: Implemented and verified locally
+- Decision: Keep the public `/ws` stream read-only. Register before high-water lookup, replay from MySQL in bounded batches, and use a single serialized worker plus a one-slot wakeup per connection for committed events. Disconnect slow clients; reconnects use the last applied sequence. Use 30-second idle pings and a ten-second pong timeout.
+- Consequence: Match commits only signal workers and never write sockets. Fan-out is limited to one backend instance; MySQL remains the source for complete replay after a disconnect or crash.
+
+### D-021 — Match module layering
+- Status: Superseded by D-022
+- Decision: Keep HTTP routing in `MatchController`, match transactions and cricket decisions in `MatchService`, and SQL plus database read projections in `MatchRepository` within the match module.
+- Consequence: Match writes still run inside the service transaction; D-022 replaces the JDBC repository with JPA.
+
+### D-022 — JPA and feature-local package standard
+- Status: Implemented and verified locally
+- Decision: Use Spring Data JPA for match and auth persistence. Keep one entity per class in each module's `entity` package, repositories in `repository`, API types in `dto`, and controllers, services, domain rules, configuration, and WebSocket adapters in feature-local packages where needed. Flyway owns schema changes.
+- Consequence: The match JDBC facade has been replaced by JPA entities, Spring Data repositories, and a repository coordinator. API and WebSocket payloads remain mapped outside entities; no database migration was required.
+
+### D-023 — Phase 5 prediction settlement and ranking
+- Status: Implemented and verified locally
+- Decision: Serialize prediction submissions with the match-state row lock, enforce one user/target in MySQL, and settle only from match-owned over outcomes. A completed over awards exact or adjacent points; future overs that never begin become `VOID`. Queue after-commit settlement off the match thread and rescan pending rows periodically. Rank points across all `demo` cycles, then by earliest time reaching the final total, then user ID.
+- Consequence: Leaderboard reads are public and may briefly lag an over-ending ball while settlement runs. Stored predictions and deliveries allow reconciliation after a missed in-memory event or process restart. Prediction and leaderboard modules use public match/auth application services, not another module's repositories.
+
 ## Decisions requiring user approval
 
 ### D-008 — Demo match lifecycle across formats

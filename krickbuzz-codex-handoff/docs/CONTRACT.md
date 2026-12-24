@@ -1,6 +1,6 @@
 # Phase 1 contract — approved baseline
 
-This document records the approved implementation baseline. Phases 2–5 are implemented; later-phase APIs and tables below remain proposals. Initial simulator scope is T20 and ODI; Test is deferred.
+This document records the approved implementation baseline. Phases 2–6 are implemented; Phase 7 AI integration is in progress. Initial simulator scope is T20 and ODI; Test is deferred.
 
 ## Module boundaries
 
@@ -43,6 +43,7 @@ All JSON uses camelCase. Success bodies always retain the required fields below.
 | `GET /api/matches/{id}/leaderboard` | none | `200 {"entries":[{"userId":string,"name":string,"points":integer,"rank":integer}]}` | 404 match |
 | `POST /api/matches/{id}/chat` | `text` | `201 {"message":{"id":string,"text":string,"createdAt":string,"user":...}}` | 401 auth, 404 match, 422 moderated, 429 rate limit, 503 moderation uncertain |
 | `POST /api/matches/{id}/ask` | `question`, optional `cycle` (defaults to current) | `200 {"answer":string}`; historical questions use stored cycle statistics and summaries | 400 invalid, 401 auth, 404 match/cycle, 503 if no grounded answer and providers unavailable |
+| `GET /api/matches/{id}/commentary?since=N` | nonnegative completion cursor `since`, default 0 | `200 {"commentary":[...],"lastEventSeq":integer}`; up to 256 completed lines after `since` | 400 invalid, 404 match |
 | `POST /api/matches/{id}/simulate` | none | `202 {"accepted":true}` | 401/403 auth, 404 match, 409 inactive match |
 
 Proposed error shape: `{"error":{"code":string,"message":string,"details":object|null},"timestamp":ISO-8601}`. Do not include secrets or stack traces. Existing AI exception handler has a different temporary shape and must be aligned when common exception handling is implemented.
@@ -53,7 +54,13 @@ External `over` is zero-based. `ball` is 1–6 for legal deliveries within the o
 
 ## Realtime and security contract
 
+Phase 7 sends commentary on a separate public read-only `/ws/commentary?matchId={id}&since={eventSeq}` socket. `since` is a nonnegative **completion** cursor, independent of the delivery `seq`, so a slow provider cannot cause a late line to be skipped. Frames are `{type:"commentary",matchId,seq,eventSeq,text,source}` where `seq` identifies the authoritative ball and `source` is `AI` or `TEMPLATE`. Both query parameters are required; invalid values receive 400 and unknown matches receive 404 at handshake. Client text frames close with code 1008. Reconnect with the last applied `eventSeq`; the REST commentary endpoint provides the same ordered catch-up. Ball events remain on `/ws` and are never held for commentary.
+
+Ask the Match uses the current cycle when `cycle` is omitted. If the question explicitly says "previous match", "last match", or "most recent completed match", it selects the latest completed stored cycle. An explicit `cycle` always takes precedence. Supported questions cover result, format, teams, innings score and stored player run/wicket/catch totals; other questions receive a clear refusal or insufficient-data answer without a model call.
+
 `/ws?matchId={id}&since={seq}` is public and read-only for live ball events. Both query parameters are required; `since` is a nonnegative integer. The handshake returns HTTP 400 for invalid parameters and 404 for an unknown match. A client text message closes the connection with WebSocket code 1008. Predictions and chat writes remain protected REST calls.
+
+`/ws/chat?matchId={id}&since={seq}` is a separate, public, read-only chat stream. Both parameters are required; `since` is a nonnegative room message sequence. The handshake returns 400 for invalid parameters and 404 for an unknown match. Each persisted accepted message after `since` is sent in ascending room sequence as `{"type":"chat","message":{"id":string,"matchId":string,"cycle":integer,"seq":integer,"text":string,"createdAt":string,"user":{"id":string,"name":string}}}`. Clients should store the last applied chat `seq` and reconnect with it. Posting remains authenticated at `POST /api/matches/{id}/chat`; sending a WebSocket text frame closes the chat socket with code 1008. The server sends chat text as JSON data; frontend rendering must treat it as text, not HTML.
 
 The server registers a client before reading a persisted high-water sequence. It replays `(since, highWater]` from MySQL in batches of 256, ordered by `seq`, while after-commit notifications occupy one coalesced wakeup slot. After replay, each wakeup fetches every later committed ball by sequence. The client worker is the only writer to its socket; it checks for gaps and ignores duplicate wakeups. A failed or slow send closes that connection with code 1011. The configured send threshold is two seconds; a watchdog requests closure if a send is still in progress beyond it. Socket behavior during a blocked transport write is container dependent. MySQL remains the replay authority.
 

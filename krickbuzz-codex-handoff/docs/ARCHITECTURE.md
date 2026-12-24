@@ -52,6 +52,8 @@ Owns chat messages, room membership/authorization, rate limiting, moderation orc
 ### AI
 Owns provider abstraction and provider-specific integrations. It offers commentary, grounded answer phrasing and moderation capabilities. It does not own match facts or scoring.
 
+Phase 7 sends capability-specific system messages separately from untrusted task data. The match application service supplies current and historical cycle facts, while the AI module selects a deterministic answer before any model call. It refuses unrelated or unsupported questions. Commentary uses a durable discovery cursor and one job per committed delivery; bounded workers generate results asynchronously and publish a separate completion-order WebSocket stream. A completion cursor is distinct from the ball sequence because providers can finish out of order. MySQL is the authority for both replay and player statistics; no vector store is needed for these structured facts.
+
 ### Common
 Contains cross-cutting configuration and infrastructure. Avoid turning `common` into a dumping ground for business logic.
 

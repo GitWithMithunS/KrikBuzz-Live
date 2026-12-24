@@ -1,0 +1,9 @@
+package com.krickbuzz.backend.match.dto;
+
+import java.util.List;
+import java.util.Map;
+
+/** Database-owned facts supplied to match question answering. */
+public record MatchFacts(String matchId, int cycle, String format, String status, String result,
+                         String teamA, String teamB, List<Map<String, Object>> innings,
+                         List<Map<String, Object>> players) {}

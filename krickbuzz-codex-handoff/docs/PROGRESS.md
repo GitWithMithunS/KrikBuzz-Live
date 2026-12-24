@@ -12,18 +12,32 @@ Update this file at the end of every approved task/phase.
 - [x] Cricket engine and simulator (21 tests passed on local MySQL; cadence and restart checked).
 - [x] WebSocket replay/live delivery.
 - [x] Predictions and leaderboard.
-- [ ] Chat.
-- [ ] AI capabilities.
+- [x] Chat.
+- [x] AI capabilities.
 - [ ] Frontend integration.
 - [ ] Testing and deployment.
 
 ## Current phase
 
-Phase 5 predictions and leaderboard complete; awaiting review before Phase 6.
+Phase 7 AI capabilities implemented; awaiting owner review before Phase 8.
 
 ## Last completed task
 
-Phase 5 prediction submission, settlement, and leaderboard.
+Phase 7 bounded prompts, grounded Ask the Match, and durable asynchronous commentary.
+
+## Phase 7 implementation
+
+Verified the original Phase 7 plan: it already required grounded answers and refusal of unsupported questions, but did not explicitly mention system-role messages, off-topic checks, prompt-injection handling or commentary output validation. Added these criteria and a bounded Phase 7 plan. Spring AI now receives separate capability-specific system instructions and user/data messages through a provider-independent request. Ask the Match selects current, explicitly numbered or latest completed cycles from MySQL, derives supported results, scores and player totals before a provider call, and refuses unrelated or unsupported questions. Model output is accepted only when it exactly matches the deterministic database answer. Commentary uses Flyway V6 jobs, a durable ball discovery cursor, four bounded asynchronous workers, deterministic provider-outage templates, completion-order REST/WebSocket replay, and one stored result per ball. Chat moderation applies definite local checks before asking a provider and remains fail closed. Gemini and Groq now configure the requested three-second connection and ten-second response timeouts; SDK retries are disabled so the shared router owns the one transient retry. `docs/AI_INTEGRATION.md` and `docs/CONTRACT.md` describe the endpoints and limits.
+
+`./mvnw.cmd -q test` passed 42 tests across 16 suites with zero failures or errors on local MySQL. New tests verify Spring AI message roles, injected model output rejection, off-topic refusal, historical player and previous-match answers, commentary persistence, provider-outage templates and WebSocket replay. Existing integration tests disable background AI work even when developer keys are present; the Phase 7 integration suite uses a mocked router and its own `krickbuzz_phase7_test` schema. No real provider calls or API keys are needed. A live provider/network timeout test was not run. Commentary output checks are conservative heuristics; they cannot prove every possible natural-language claim. Both new streams remain single-instance and need slow-client send timeout/heartbeat hardening before deployment.
+
+An opt-in `LiveAiProviderSmokeIT` checks Gemini and Groq independently through the production adapter builders. The owner corrected the saved IntelliJ application variable to `GEMINI_API_KEY` and added keys to a saved JUnit configuration. A live Maven run using the saved JUnit values (in process memory only) passed Groq; Gemini returned HTTP 404 with the former default `gemini-2.5-flash`. A second Gemini run and a subsequent two-provider live run with `GEMINI_MODEL=gemini-3.5-flash-lite` overridden passed (2/2). At the owner's request, the application and opt-in test defaults now use that passing model, so no IntelliJ model variable is needed. After the default change, `./mvnw.cmd -q '-Dtest=LiveAiProviderSmokeIT' test` passed 2/2 using the saved keys without a model override, and `./mvnw.cmd -q test` passed 42 tests across 16 suites with zero failures, errors or skips. The test never prints key values or model responses; `.idea/workspace.xml` is ignored by Git.
+
+## Phase 6 implementation
+
+Added Flyway V5 chat tables, feature-local JPA entities and repositories, validated authenticated chat POST, and a separate public read-only `/ws/chat` stream with MySQL-backed ordered replay. The existing AI service moderates before storage. A rejected message returns 422; uncertain moderation returns 503; the sixth accepted message in a rolling ten-second window returns 429. The per-user row lock serializes concurrent submissions, and a per-room row lock assigns committed message sequences. An after-commit event wakes socket readers; a two-second database poll recovers missed in-memory notifications. Chat messages are persisted only with `ACCEPTED` moderation state. The Phase 6 integration test uses a mocked AI service and the `krickbuzz_phase6_test` schema. Frontend safe rendering remains Phase 8 work. The chat socket is single-instance; a slow transport write can tie up that client's virtual worker, so its send timeout and heartbeat policy should be hardened before deployment.
+
+`./mvnw.cmd -q test` passed 35 tests across 14 suites with zero failures or errors against local MySQL. The chat integration suite covers authentication, invalid input, missing match, 422 and 503 without persistence, accepted live delivery, and a concurrent eight-request rate-limit race. A subsequent targeted run also checks reconnect replay. No real AI provider keys are needed for these tests.
 
 ## Phase 5 implementation
 

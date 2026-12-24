@@ -90,6 +90,26 @@ Record important decisions here. New decisions should include date, status, cont
 - Decision: Serialize prediction submissions with the match-state row lock, enforce one user/target in MySQL, and settle only from match-owned over outcomes. A completed over awards exact or adjacent points; future overs that never begin become `VOID`. Queue after-commit settlement off the match thread and rescan pending rows periodically. Rank points across all `demo` cycles, then by earliest time reaching the final total, then user ID.
 - Consequence: Leaderboard reads are public and may briefly lag an over-ending ball while settlement runs. Stored predictions and deliveries allow reconciliation after a missed in-memory event or process restart. Prediction and leaderboard modules use public match/auth application services, not another module's repositories.
 
+### D-024 — Phase 6 chat delivery and rate limit
+- Status: Implemented for owner review
+- Decision: Accept chat writes only through authenticated REST after AI moderation. Publish accepted messages through a separate public read-only `/ws/chat` socket with per-room sequence replay from MySQL. Serialize each user's accepted submissions with an account row lock and each room's sequence with a room row lock. Apply a rolling ten-second limit of five accepted messages per user across matches.
+- Consequence: Chat does not alter the ball stream contract. A reconnect can replay persisted accepted messages; rejected or uncertain messages never enter storage or the stream. Delivery is single-instance and a slow chat socket lacks the match stream's watchdog policy.
+
+### D-025 — Phase 7 AI boundaries and retrieval
+- Status: Implemented and verified locally for owner review
+- Decision: Use separate system-role instructions and data-only user messages for each AI capability. Server-side match scope, database-derived answers and output validation enforce factual boundaries. Retrieve structured current and historical facts from MySQL; do not add vector RAG for the initial demo.
+- Consequence: Off-topic and unsupported questions are refused without an AI call. A provider can improve phrasing but cannot establish scores, results or player totals. Prompt-injection attempts are tested with fake providers.
+
+### D-026 — Opt-in live AI connectivity checks
+- Status: Implemented for owner review
+- Decision: Keep Gemini and Groq network checks in `LiveAiProviderSmokeIT`, outside the default Maven test selection. Each test calls one provider directly through the application's adapter builder and requires only that provider's environment key.
+- Consequence: Routine and CI tests remain deterministic and key-free. A developer can verify live credentials and model access explicitly from an environment that exposes the keys.
+
+### D-027 — Gemini default model
+- Status: Accepted by owner
+- Decision: Default Gemini to `gemini-3.5-flash-lite` in both application configuration and the opt-in live check, while retaining the `GEMINI_MODEL` environment override.
+- Consequence: The owner's saved IntelliJ configurations need no model variable. Their key passed a live check with this model; the former `gemini-2.5-flash` default returned HTTP 404.
+
 ## Decisions requiring user approval
 
 ### D-008 — Demo match lifecycle across formats

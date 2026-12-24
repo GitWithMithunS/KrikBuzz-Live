@@ -181,6 +181,15 @@ public class MatchRepository {
     /** Checks whether a match identity exists. */
     public boolean matchExists(String id) { return states.existsById(id); }
 
+    /** Reads the active cycle without exposing match storage to another module. */
+    public int currentCycle(String id) { return states.findById(id).orElseThrow().getCurrentCycle(); }
+
+    /** Reads the most recently completed cycle without loading the full history. */
+    public Integer latestCompletedCycle(String id) {
+        return cycles.findFirstByMatchIdAndStatusOrderByCycleDesc(id, "COMPLETE")
+                .map(MatchCycle::getCycle).orElse(null);
+    }
+
     /** Returns every committed delivery after the caller's sequence. */
     public List<Map<String, Object>> balls(String matchId, long since) {
         return deliveries.findAllByMatchIdAndSeqGreaterThanOrderBySeqAsc(matchId, since)

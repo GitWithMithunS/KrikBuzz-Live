@@ -2,6 +2,7 @@ package com.krickbuzz.backend.ai;
 
 import com.krickbuzz.backend.ai.provider.AiProvider;
 import com.krickbuzz.backend.ai.provider.AiProviderException;
+import com.krickbuzz.backend.ai.provider.AiRequest;
 import com.krickbuzz.backend.ai.service.AiRouter;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -19,7 +20,7 @@ class AiRouterTest {
             throw new AiProviderException(true, new RuntimeException("temporary"));
         });
         AiRouter router = router(primary, provider("groq", prompt -> "fallback"), 3);
-        assertEquals("fallback", router.complete("prompt"));
+        assertEquals("fallback", router.complete(new AiRequest("system", "prompt")));
         assertEquals(2, primaryCalls.get());
     }
 
@@ -30,7 +31,8 @@ class AiRouterTest {
             calls.incrementAndGet();
             throw new AiProviderException(false, new RuntimeException("401"));
         });
-        assertEquals("fallback", router(primary, provider("groq", prompt -> "fallback"), 3).complete("prompt"));
+        assertEquals("fallback", router(primary, provider("groq", prompt -> "fallback"), 3)
+                .complete(new AiRequest("system", "prompt")));
         assertEquals(1, calls.get());
     }
 
@@ -44,8 +46,8 @@ class AiRouterTest {
         });
         AiProvider fallback = provider("groq", prompt -> { fallbackCalls.incrementAndGet(); return "ok"; });
         AiRouter router = router(primary, fallback, 1);
-        assertEquals("ok", router.complete("a"));
-        assertEquals("ok", router.complete("b"));
+        assertEquals("ok", router.complete(new AiRequest("system", "a")));
+        assertEquals("ok", router.complete(new AiRequest("system", "b")));
         assertEquals(1, primaryCalls.get());
         assertEquals(2, fallbackCalls.get());
     }
@@ -54,10 +56,10 @@ class AiRouterTest {
         return new AiRouter(primary, fallback, true, threshold, Duration.ofMinutes(1), new SimpleMeterRegistry());
     }
 
-    private AiProvider provider(String name, java.util.function.Function<String, String> fn) {
+    private AiProvider provider(String name, java.util.function.Function<AiRequest, String> fn) {
         return new AiProvider() {
             public String name() { return name; }
-            public String complete(String prompt) { return fn.apply(prompt); }
+            public String complete(AiRequest request) { return fn.apply(request); }
         };
     }
 }

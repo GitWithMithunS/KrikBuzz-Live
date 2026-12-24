@@ -70,7 +70,8 @@ public class SecurityConfiguration {
                         .requestMatchers("/api/health", "/api/auth/signup", "/api/auth/login",
                                 "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html", "/actuator/health", "/ws", "/ws/**").permitAll()
                         .requestMatchers("/api/matches/*/simulate").hasRole("ADMIN")
-                        .requestMatchers("/api/matches/*/predictions", "/api/matches/*/chat", "/api/matches/*/ask").authenticated()
+                        .requestMatchers("/api/matches/*/chat", "/api/matches/*/ask").hasAnyRole("FAN", "ADMIN")
+                        .requestMatchers("/api/matches/*/predictions").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/matches/**", "/api/matches").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(errors -> errors

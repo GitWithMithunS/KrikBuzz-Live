@@ -5,6 +5,7 @@ import java.util.Map;
 import com.krickbuzz.backend.match.domain.InningsRules;
 import com.krickbuzz.backend.match.domain.PlayerStatsDelta;
 import com.krickbuzz.backend.match.domain.Scoring;
+import com.krickbuzz.backend.match.dto.MatchFacts;
 import com.krickbuzz.backend.match.repository.MatchRepository;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -139,6 +140,18 @@ public class MatchService {
         return value;
     }
 
+    /** Returns the current persisted cycle for a known match. */
+    public int currentCycle(String matchId) {
+        requireMatch(matchId);
+        return repository.currentCycle(matchId);
+    }
+
+    /** Returns the most recent finished cycle for a previous-match question. */
+    public Integer latestCompletedCycle(String matchId) {
+        requireMatch(matchId);
+        return repository.latestCompletedCycle(matchId);
+    }
+
     /** Locks the current match cycle for a prediction submitted in the caller's transaction. */
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public PredictionWindow lockPredictionWindow(String matchId) {
@@ -187,8 +200,21 @@ public class MatchService {
                 "innings", repository.summaryInnings(matchId, cycle), "players", repository.summaryPlayers(matchId, cycle));
     }
 
+    /** Supplies stored current or historical statistics to Ask the Match. */
+    @Transactional(readOnly = true)
+    public MatchFacts facts(String matchId, Integer requestedCycle) {
+        requireMatch(matchId);
+        int cycle = requestedCycle == null ? repository.currentCycle(matchId) : requestedCycle;
+        if (cycle < 1) throw new MatchNotFound();
+        Map<String, Object> meta = repository.summaryCycle(matchId, cycle);
+        if (meta == null) throw new MatchNotFound();
+        return new MatchFacts(matchId, cycle, (String) meta.get("format"), (String) meta.get("status"),
+                (String) meta.get("result"), (String) meta.get("teamA"), (String) meta.get("teamB"),
+                repository.summaryInnings(matchId, cycle), repository.summaryPlayers(matchId, cycle));
+    }
+
     /** Rejects unknown match identities before reading their history. */
-    private void requireMatch(String id) {
+    public void requireMatch(String id) {
         if (!repository.matchExists(id)) throw new MatchNotFound();
     }
 }

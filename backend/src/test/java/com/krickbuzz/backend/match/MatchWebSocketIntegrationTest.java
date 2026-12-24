@@ -25,6 +25,7 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "JWT_SECRET=test-only-jwt-secret-32-bytes-minimum-123456",
         "match.simulator.enabled=false",
+        "ai.commentary.enabled=false",
         "spring.datasource.url=jdbc:mysql://127.0.0.1:3306/krickbuzz_phase4_test?createDatabaseIfNotExist=true"
 })
 class MatchWebSocketIntegrationTest {

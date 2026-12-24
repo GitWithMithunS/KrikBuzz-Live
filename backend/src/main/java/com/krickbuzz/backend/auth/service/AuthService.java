@@ -22,6 +22,7 @@ import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
 
 @Service
 public class AuthService {
@@ -71,6 +72,12 @@ public class AuthService {
     public Map<UUID, String> displayNames(Set<UUID> ids) {
         return users.findAllById(ids).stream()
                 .collect(Collectors.toMap(UserAccount::getId, UserAccount::getDisplayName));
+    }
+
+    /** Locks an account within the caller's transaction and returns its public identity. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public UserView lockChatAuthor(UUID id) {
+        return UserView.from(users.lockById(id).orElseThrow(() -> new IllegalArgumentException("Unknown user")));
     }
 
     public static class DuplicateEmailException extends RuntimeException {}

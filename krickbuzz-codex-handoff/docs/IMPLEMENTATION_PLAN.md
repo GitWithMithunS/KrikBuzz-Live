@@ -181,6 +181,8 @@ Acceptance:
 
 Tasks:
 - Define an AI provider interface and configurable implementation.
+- Give commentary, Ask the Match, and moderation separate system instructions and data-only user messages through the provider-independent interface.
+- Enforce match-only question scope in backend code, treat match data and user text as untrusted prompt input, and validate model output against stored facts before returning it.
 - Generate one-line commentary asynchronously for each ball, using ball data only.
 - Persist commentary status/result and associate it with the correct ball/sequence.
 - Define retries, timeouts, failure handling and observability.
@@ -193,6 +195,7 @@ Acceptance:
 - AI outages never delay scoring or ball broadcasts.
 - Commentary is associated with the correct delivery.
 - Q&A does not invent unsupported statistics.
+- Off-topic and prompt-injection questions cannot cause an answer outside stored match facts; commentary cannot add unsupported match events.
 - Moderation failure behavior follows the approved Phase 1 policy.
 
 ## Phase 8 — Frontend implementation and integration

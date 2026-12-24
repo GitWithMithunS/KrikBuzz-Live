@@ -3,6 +3,7 @@ package com.krickbuzz.backend.ai;
 import com.krickbuzz.backend.ai.exception.AiUnavailableException;
 import com.krickbuzz.backend.ai.provider.AiProvider;
 import com.krickbuzz.backend.ai.provider.AiProviderException;
+import com.krickbuzz.backend.ai.provider.AiRequest;
 import com.krickbuzz.backend.ai.service.AiRouter;
 import com.krickbuzz.backend.ai.service.AiServices;
 
@@ -15,14 +16,15 @@ class AiServicesTest {
     private AiServices services() {
         AiProvider down = new AiProvider() {
             public String name() { return "down"; }
-            public String complete(String prompt) { throw new AiProviderException(false, new RuntimeException("down")); }
+            public String complete(AiRequest request) { throw new AiProviderException(false, new RuntimeException("down")); }
         };
-        return new AiServices(new AiRouter(down, down, true, 3, Duration.ofSeconds(30), new SimpleMeterRegistry()), Runnable::run);
+        return new AiServices(new AiRouter(down, down, true, 3, Duration.ofSeconds(30), new SimpleMeterRegistry()),
+                Runnable::run, new SimpleMeterRegistry());
     }
 
     @Test
     void commentaryUsesDeliveryOnlyWhenProvidersFail() {
-        assertEquals("Delivery 7: four runs", services().commentary(new AiServices.BallFacts("demo", 7, "four runs")).join());
+        assertEquals("Delivery 7: four runs", services().commentary(new AiServices.BallFacts("demo", 7, "four runs")).join().text());
     }
 
     @Test

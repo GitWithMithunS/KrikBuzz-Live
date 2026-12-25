@@ -3,6 +3,7 @@ package com.krickbuzz.backend.match.dto;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
 import com.krickbuzz.backend.match.entity.MatchCycle;
 import com.krickbuzz.backend.match.entity.MatchDelivery;
 import com.krickbuzz.backend.match.entity.MatchInnings;
@@ -15,6 +16,11 @@ public final class MatchViews {
 
     /** Formats legal deliveries as cricket overs. */
     private static String overs(int legalBalls) { return legalBalls / 6 + "." + legalBalls % 6; }
+
+    /** Formats a display rate from persisted numerator and denominator. */
+    private static String rate(int numerator, int denominator, int multiplier) {
+        return denominator == 0 ? "0.00" : String.format(Locale.ROOT, "%.2f", numerator * (double) multiplier / denominator);
+    }
 
     /** Builds the public card for the current match cycle. */
     public static Map<String, Object> current(MatchCycle cycle, MatchInnings innings) {
@@ -60,8 +66,11 @@ public final class MatchViews {
                 Map.entry("name", player.getDisplayName()), Map.entry("runs", summary.getBattingRuns()),
                 Map.entry("ballsFaced", summary.getBallsFaced()), Map.entry("fours", summary.getFours()),
                 Map.entry("sixes", summary.getSixes()), Map.entry("dismissed", summary.isDismissed()),
+                Map.entry("strikeRate", rate(summary.getBattingRuns(), summary.getBallsFaced(), 100)),
                 Map.entry("bowlingLegalBalls", summary.getBowlingLegalBalls()),
+                Map.entry("bowlingOvers", overs(summary.getBowlingLegalBalls())),
                 Map.entry("runsConceded", summary.getRunsConceded()), Map.entry("wickets", summary.getWickets()),
+                Map.entry("economy", rate(summary.getRunsConceded(), summary.getBowlingLegalBalls(), 6)),
                 Map.entry("wides", summary.getWides()), Map.entry("noBalls", summary.getNoBalls()),
                 Map.entry("catches", summary.getCatches()), Map.entry("runOuts", summary.getRunOuts()));
     }

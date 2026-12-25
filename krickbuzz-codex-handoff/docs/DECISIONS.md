@@ -110,6 +110,41 @@ Record important decisions here. New decisions should include date, status, cont
 - Decision: Default Gemini to `gemini-3.5-flash-lite` in both application configuration and the opt-in live check, while retaining the `GEMINI_MODEL` environment override.
 - Consequence: The owner's saved IntelliJ configurations need no model variable. Their key passed a live check with this model; the former `gemini-2.5-flash` default returned HTTP 404.
 
+### D-028 — Frontend replay and session handling
+- Status: Implemented for owner review
+- Decision: Seed ball and commentary streams from REST, then connect public WebSockets at their last applied sequence; chat replays entirely through its public socket. Keep a bounded rendered window, reject duplicate sequence numbers, and reconnect with jittered backoff. Keep the login token in tab-scoped session storage.
+- Consequence: The UI does not calculate official scores or rankings. Refreshing the tab restores login and replays persisted events. Backend history can grow across cycles and needs pagination for a long-running deployment.
+
+### D-029 — Verified FAN signup and live feed presentation
+- Status: Implemented for owner review
+- Decision: Keep unverified registrations in a separate auth table. Email a random, hashed-at-rest, single-use 30-minute token through environment-configured SMTP; create the FAN and JWT only after link confirmation. Group recent deliveries by cycle, innings and over and show per-over runs, wickets and the authoritative score snapshot. Ask the AI for varied live commentary while keeping run, extras and wicket outcomes authoritative; use outcome-based templates if the provider fails.
+- Consequence: Signup now returns HTTP 202 without a token, and the browser completes verification from the email link. Existing raw template text remains stored unchanged; the feed presents an outcome-based line for those older rows. An inbox that cannot receive the link cannot activate an account. SMTP is required for signup, not backend startup.
+
+### D-030 — Live scorecard alongside commentary
+- Status: Implemented for owner review
+- Decision: Expose a read-only scorecard for active and completed cycles from the already persisted innings and player summaries. Keep the completed-only historical summary endpoint unchanged. Refresh the live panel when a ball arrives and every five seconds if the stream is quiet.
+- Consequence: Batting and bowling rates are formatted by the backend from stored totals. The browser selects an innings and presents those figures without calculating official runs or wickets. No schema migration is needed.
+
+### D-031 — Natural Ask the Match analysis
+- Status: Superseded by D-032
+- Decision: Retain backend authority for exact match figures while allowing a short model-generated qualitative insight after the factual answer. Fetch a fresh selected-cycle snapshot and at most 12 recent deliveries per question. Route explicitly forward-looking questions to a labeled tentative forecast based on stored scoring pace and chase requirements. Give partial answers for missing match details, and refuse coding or unrelated requests.
+- Consequence: The model can explain or interpret a live situation but cannot establish official scores, results or precise probabilities. A provider outage or rejected insight returns the backend-derived answer. Predictions are simple heuristics and may change after any ball.
+
+### D-032 — Model-composed match answers with fact references
+- Status: Superseded by D-033
+- Decision: The backend supplies a fresh catalog of exact stored facts. The model chooses the answer type and composes natural prose with references to those facts, including cautious predictions and partial answers. The backend validates the structured reply and substitutes only approved facts; it does not route common questions through keyword-specific answer functions or calculate a winner forecast. Explicit code requests are blocked locally; a small topic check is used only for outage fallback.
+- Consequence: Gemini output that fails validation falls through to Groq. With no valid provider reply, the endpoint returns a recorded match snapshot when available. Numeric facts remain database-owned, while qualitative analysis remains explicitly uncertain and cannot be fully verified by a mechanical validator.
+
+### D-033 — Request-scoped Spring AI match tools
+- Status: Implemented for owner review
+- Decision: Give the model only bounded, read-only match tools in this Spring Boot application. The tools call the match service for current and historical cycle data. The model selects the tools and returns its final prose without backend answer rewriting. An explicit cycle restricts tool reads. Do not add an MCP client/server pair for this internal flow.
+- Consequence: Misspelled and indirect historical questions no longer depend on backend phrase matching. A provider outage still returns a labeled database score or result. Without mechanical validation of final prose, model hallucination and out-of-scope answers remain possible and must be evaluated with live provider tests.
+
+### D-034 — Safe AI provider failure diagnostics
+- Status: Implemented for owner review
+- Decision: Record request purpose, HTTP status, short SDK error code, nested exception types and bounded failure category without logging provider response bodies or prompts. Rate-limit responses are not retried immediately. Count a failed provider request once toward its circuit threshold, even if the allowed retry was attempted.
+- Consequence: Runtime failures that previously appeared only as `RuntimeException` can now be distinguished when the SDK preserves an HTTP status or error code. A provider failure without a typed cause or safe status still appears as `UNKNOWN`; the operator must use an opt-in live test or provider dashboard to determine more.
+
 ## Decisions requiring user approval
 
 ### D-008 — Demo match lifecycle across formats

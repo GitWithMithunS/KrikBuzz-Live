@@ -8,8 +8,11 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import io.micrometer.core.instrument.MeterRegistry;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public class AiRouter {
+    private static final Logger log = LoggerFactory.getLogger(AiRouter.class);
     private final AiProvider primary;
     private final AiProvider fallback;
     private final boolean fallbackEnabled;
@@ -42,26 +45,41 @@ public class AiRouter {
 
     /** Applies one retry, latency metrics, and a provider-specific circuit. */
     private String tryProvider(AiProvider provider, AiRequest request) {
-        Circuit circuit = circuits.computeIfAbsent(provider.name(), ignored -> new Circuit());
-        if (!circuit.allow()) return null;
+        Circuit circuit = circuits.computeIfAbs
+        ent(provider.name(), ignored -> new Circuit());
+        if (!circuit.allow()) {
+            log.debug("AI provider {} circuit is open for {}", provider.name(), request.purpose());
+            return null;
+        }
+        AiProviderException lastFailure = null;
+        int attempts = 0;
         for (int attempt = 0; attempt < 2; attempt++) {
+            attempts++;
             long start = System.nanoTime();
             try {
                 String result = provider.complete(request);
                 circuit.success();
                 return result;
             } catch (AiProviderException error) {
-                metrics.counter("ai.provider.failure", "provider", provider.name()).increment();
-                circuit.failure();
-                if (!error.isTransientFailure()) break;
+                lastFailure = error;
+                metrics.counter("ai.provider.failure", "provider", provider.name(),
+                        "purpose", request.purpose().name(), "category", error.category().name()).increment();
+                if (!error.isRetryable()) break;
             } catch (RuntimeException error) {
-                metrics.counter("ai.provider.failure", "provider", provider.name()).increment();
-                circuit.failure();
+                lastFailure = new AiProviderException(error);
+                metrics.counter("ai.provider.failure", "provider", provider.name(),
+                        "purpose", request.purpose().name(), "category", lastFailure.category().name()).increment();
                 break;
             } finally {
                 metrics.timer("ai.provider.latency", "provider", provider.name())
                         .record(System.nanoTime() - start, java.util.concurrent.TimeUnit.NANOSECONDS);
             }
+        }
+        if (lastFailure != null) {
+            log.warn("AI provider {} failed purpose={} category={} status={} code={} causes={} attempts={}",
+                    provider.name(), request.purpose(), lastFailure.category(), lastFailure.statusCode(),
+                    lastFailure.providerCode(), lastFailure.causeTypes(), attempts);
+            if (circuit.failure()) log.warn("AI provider {} circuit opened after repeated failures", provider.name());
         }
         return null;
     }
@@ -83,8 +101,13 @@ public class AiRouter {
         synchronized void success() { failures = 0; openUntil = 0; }
 
         /** Opens the provider circuit after repeated failures. */
-        synchronized void failure() {
-            if (++failures >= failureThreshold) openUntil = System.nanoTime() + openNanos;
+        synchronized boolean failure() {
+            if (openUntil != 0 && System.nanoTime() < openUntil) return false;
+            if (++failures >= failureThreshold) {
+                openUntil = System.nanoTime() + openNanos;
+                return true;
+            }
+            return false;
         }
     }
 }

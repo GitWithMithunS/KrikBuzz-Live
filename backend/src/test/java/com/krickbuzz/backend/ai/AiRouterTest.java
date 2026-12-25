@@ -52,6 +52,35 @@ class AiRouterTest {
         assertEquals(2, fallbackCalls.get());
     }
 
+    /** Does not immediately retry a provider that has rejected the request for quota. */
+    @Test void rateLimitFallsBackWithoutImmediateRetry() {
+        AiProviderException classified = new AiProviderException(
+                new RuntimeException("wrapper", new RuntimeException("HTTP 429 quota exceeded")));
+        assertEquals(AiProviderException.Category.RATE_LIMIT, classified.category());
+        assertFalse(classified.causeTypes().contains("quota exceeded"));
+        AtomicInteger primaryCalls = new AtomicInteger();
+        AiProvider primary = provider("gemini", prompt -> {
+            primaryCalls.incrementAndGet();
+            throw new AiProviderException(new RuntimeException("wrapper", new RuntimeException("HTTP 429 quota exceeded")));
+        });
+        assertEquals("fallback", router(primary, provider("groq", prompt -> "fallback"), 3)
+                .complete(new AiRequest("system", "prompt", AiRequest.Purpose.ASK)));
+        assertEquals(1, primaryCalls.get());
+    }
+
+    /** Counts failed provider requests rather than both attempts as circuit failures. */
+    @Test void transientRetryDoesNotOpenCircuitEarly() {
+        AtomicInteger primaryCalls = new AtomicInteger();
+        AiProvider primary = provider("gemini", prompt -> {
+            primaryCalls.incrementAndGet();
+            throw new AiProviderException(true, new RuntimeException("temporary"));
+        });
+        AiRouter router = router(primary, provider("groq", prompt -> "fallback"), 3);
+        router.complete(new AiRequest("system", "first"));
+        router.complete(new AiRequest("system", "second"));
+        assertEquals(4, primaryCalls.get());
+    }
+
     private AiRouter router(AiProvider primary, AiProvider fallback, int threshold) {
         return new AiRouter(primary, fallback, true, threshold, Duration.ofMinutes(1), new SimpleMeterRegistry());
     }

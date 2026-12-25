@@ -200,6 +200,18 @@ public class MatchService {
                 "innings", repository.summaryInnings(matchId, cycle), "players", repository.summaryPlayers(matchId, cycle));
     }
 
+    /** Reads a cycle's authoritative player totals even before it finishes. */
+    @Transactional(readOnly = true)
+    public Map<String, Object> scorecard(String matchId, int cycle) {
+        requireMatch(matchId);
+        Map<String, Object> match = repository.summaryCycle(matchId, cycle);
+        if (match == null) throw new MatchNotFound();
+        return Map.of("matchId", matchId, "cycle", cycle, "format", match.get("format"),
+                "status", match.get("status"), "result", match.get("result"),
+                "teams", List.of(match.get("teamA"), match.get("teamB")),
+                "innings", repository.summaryInnings(matchId, cycle), "players", repository.summaryPlayers(matchId, cycle));
+    }
+
     /** Supplies stored current or historical statistics to Ask the Match. */
     @Transactional(readOnly = true)
     public MatchFacts facts(String matchId, Integer requestedCycle) {
@@ -210,7 +222,8 @@ public class MatchService {
         if (meta == null) throw new MatchNotFound();
         return new MatchFacts(matchId, cycle, (String) meta.get("format"), (String) meta.get("status"),
                 (String) meta.get("result"), (String) meta.get("teamA"), (String) meta.get("teamB"),
-                repository.summaryInnings(matchId, cycle), repository.summaryPlayers(matchId, cycle));
+                repository.summaryInnings(matchId, cycle), repository.summaryPlayers(matchId, cycle),
+                repository.recentBalls(matchId, cycle));
     }
 
     /** Rejects unknown match identities before reading their history. */

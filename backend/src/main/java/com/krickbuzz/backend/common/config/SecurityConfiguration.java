@@ -67,7 +67,7 @@ public class SecurityConfiguration {
                 .cors(Customizer.withDefaults())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/health", "/api/auth/signup", "/api/auth/login",
+                        .requestMatchers("/api/health", "/api/auth/signup", "/api/auth/login", "/api/auth/verify-email",
                                 "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html", "/actuator/health", "/ws", "/ws/**").permitAll()
                         .requestMatchers("/api/matches/*/simulate").hasRole("ADMIN")
                         .requestMatchers("/api/matches/*/chat", "/api/matches/*/ask").hasAnyRole("FAN", "ADMIN")
@@ -85,9 +85,11 @@ public class SecurityConfiguration {
 
     /** Allows the configured frontend origin to call the API. */
     @Bean
-    CorsConfigurationSource corsConfigurationSource(@Value("${FRONTEND_ORIGIN:http://localhost:5173}") String origin) {
+    CorsConfigurationSource corsConfigurationSource(@Value("${FRONTEND_ORIGIN:}") String origin) {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(List.of(origin));
+        config.setAllowedOrigins(origin.isBlank()
+                ? List.of("http://localhost:5173", "http://127.0.0.1:5173")
+                : List.of(origin));
         config.setAllowedMethods(List.of("GET", "POST", "OPTIONS"));
         config.setAllowedHeaders(List.of("Authorization", "Content-Type"));
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

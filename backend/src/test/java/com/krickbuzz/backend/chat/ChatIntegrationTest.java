@@ -21,6 +21,9 @@ import com.krickbuzz.backend.ai.exception.AiUnavailableException;
 import com.krickbuzz.backend.ai.service.AiServices;
 import com.krickbuzz.backend.auth.dto.AuthResponse;
 import com.krickbuzz.backend.auth.dto.SignupRequest;
+import com.krickbuzz.backend.auth.TestFanFactory;
+import com.krickbuzz.backend.auth.repository.UserRepository;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import com.krickbuzz.backend.auth.service.AuthService;
 import com.krickbuzz.backend.chat.service.ChatService;
 import com.krickbuzz.backend.match.service.MatchService;
@@ -45,6 +48,8 @@ import tools.jackson.databind.ObjectMapper;
 class ChatIntegrationTest {
     @Autowired MatchService matches;
     @Autowired AuthService auth;
+    @Autowired UserRepository users;
+    @Autowired PasswordEncoder passwords;
     @Autowired ChatService chat;
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
@@ -132,7 +137,7 @@ class ChatIntegrationTest {
 
     /** Creates a unique FAN for an independent rate-limit window. */
     private AuthResponse fan() {
-        return auth.signup(new SignupRequest("chat-" + UUID.randomUUID() + "@example.com", "Password123!", "Chat Fan"));
+        return TestFanFactory.create("chat-", auth, users, passwords);
     }
     /** Formats a signed authorization header without logging the token. */
     private String bearer(AuthResponse fan) { return "Bearer " + fan.token(); }

@@ -15,6 +15,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import com.krickbuzz.backend.auth.dto.AuthResponse;
 import com.krickbuzz.backend.auth.dto.SignupRequest;
+import com.krickbuzz.backend.auth.TestFanFactory;
+import com.krickbuzz.backend.auth.repository.UserRepository;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import com.krickbuzz.backend.auth.service.AuthService;
 import com.krickbuzz.backend.match.service.MatchService;
 import com.krickbuzz.backend.leaderboard.service.LeaderboardService;
@@ -42,6 +45,8 @@ class PredictionIntegrationTest {
     @Autowired PredictionService predictions;
     @Autowired PredictionRepository stored;
     @Autowired AuthService auth;
+    @Autowired UserRepository users;
+    @Autowired PasswordEncoder passwords;
     @Autowired MockMvc mvc;
     @Autowired LeaderboardService leaderboards;
 
@@ -169,6 +174,6 @@ class PredictionIntegrationTest {
 
     /** Creates a unique FAN account using the actual auth service. */
     private AuthResponse fan() {
-        return auth.signup(new SignupRequest("phase5-" + UUID.randomUUID() + "@example.test", "password123", "Phase 5 Fan"));
+        return TestFanFactory.create("phase5-", auth, users, passwords);
     }
 }

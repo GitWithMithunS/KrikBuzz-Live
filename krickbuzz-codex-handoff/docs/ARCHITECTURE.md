@@ -22,10 +22,12 @@ Spring Boot modular monolith
       MySQL
 ```
 
+The frontend keeps HTTP calls in `src/services/api.js`, tab-scoped auth in `src/services/session.js`, and ordered WebSocket replay in `src/hooks/useReplayStream.js`. Match cards, live scorecard figures and leaderboard entries are read from the backend; the browser never computes official cricket totals or prediction points. `useLiveScorecard` refreshes a persisted cycle snapshot on new balls and on a five-second timer. REST snapshots seed ball and commentary cursors, while chat starts directly from its WebSocket replay. The hook reconnects with the last applied cursor and bounds the number of events rendered.
+
 ## Module ownership
 
 ### Auth
-Owns users, password hashes, roles, signup/login and token issuance/validation.
+Owns users, pending email verification, password hashes, roles, signup/login and token issuance/validation. SMTP delivery is an auth service adapter; an unverified request never becomes a user account.
 
 ### Match
 Owns match metadata, formats, innings, delivery simulation, cricket scoring, sequence assignment, persisted balls, ball history and live match event publication. It is the authoritative owner of match state.
@@ -52,7 +54,7 @@ Owns chat messages, room membership/authorization, rate limiting, moderation orc
 ### AI
 Owns provider abstraction and provider-specific integrations. It offers commentary, grounded answer phrasing and moderation capabilities. It does not own match facts or scoring.
 
-Phase 7 sends capability-specific system messages separately from untrusted task data. The match application service supplies current and historical cycle facts, while the AI module selects a deterministic answer before any model call. It refuses unrelated or unsupported questions. Commentary uses a durable discovery cursor and one job per committed delivery; bounded workers generate results asynchronously and publish a separate completion-order WebSocket stream. A completion cursor is distinct from the ball sequence because providers can finish out of order. MySQL is the authority for both replay and player statistics; no vector store is needed for these structured facts.
+Capability-specific system messages remain separate from untrusted fan text. Ask the Match gives the model request-scoped, read-only Spring AI tools backed by public match service methods. The model selects the tool and writes the answer; MySQL remains the authority for match data, but natural-language claims are not mechanically verified. Commentary uses a durable discovery cursor and one job per committed delivery; bounded workers generate results asynchronously and publish a separate completion-order WebSocket stream. A completion cursor is distinct from the ball sequence because providers can finish out of order. MySQL is the authority for both replay and player statistics; no vector store is needed for these structured facts.
 
 ### Common
 Contains cross-cutting configuration and infrastructure. Avoid turning `common` into a dumping ground for business logic.

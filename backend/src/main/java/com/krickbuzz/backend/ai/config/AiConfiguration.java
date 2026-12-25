@@ -22,9 +22,12 @@ import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Configuration
 public class AiConfiguration {
+    private static final Logger log = LoggerFactory.getLogger(AiConfiguration.class);
     /** Builds Gemini, Groq, and the provider-independent fallback router. */
     @Bean
     AiRouter aiRouter(MeterRegistry metrics,
@@ -44,6 +47,8 @@ public class AiConfiguration {
         if (connectTimeout.isNegative() || connectTimeout.isZero()
                 || responseTimeout.isNegative() || responseTimeout.isZero())
             throw new IllegalArgumentException("AI timeouts must be positive");
+        log.info("AI providers configured: Gemini key present={}, Groq key present={}, fallback enabled={}",
+                geminiKey != null && !geminiKey.isBlank(), groqKey != null && !groqKey.isBlank(), fallbackEnabled);
         AiProvider gemini = geminiProvider(geminiKey, geminiModel, connectTimeout, responseTimeout);
         AiProvider groq = groqProvider(groqKey, groqModel, connectTimeout, responseTimeout);
         return new AiRouter(gemini, groq, fallbackEnabled, failureThreshold, openDuration, metrics);

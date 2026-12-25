@@ -1,16 +1,30 @@
-# React + Vite
+# Krickbuzz Live frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React 19, JavaScript, Vite 8 and Tailwind CSS 4. The match centre uses the Spring Boot backend for all official scores, predictions, chat and match answers.
 
-Currently, two official plugins are available:
+## Run locally
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Start MySQL and the backend first. The backend needs its configured datasource and `JWT_SECRET`; Gemini and Groq keys are needed for live AI features. From `frontend/`:
 
-## React Compiler
+```powershell
+npm ci
+npm run dev
+```
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Open the Vite URL, normally `http://localhost:5173/`. Vite proxies `/api` and `/ws` to `localhost:8080`. The backend accepts both `localhost:5173` and `127.0.0.1:5173` as local development origins. Set `FRONTEND_ORIGIN` on the backend for a different deployed origin.
 
-## Expanding the ESLint configuration
+For a separate backend origin or prefix, set `VITE_API_BASE_URL` before building the frontend. It must be an HTTP(S) origin or path prefix, for example `http://localhost:8080`; WebSocket URLs are derived from it. Do not put credentials or API keys in any `VITE_` variable because Vite bundles those values for the browser.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+```powershell
+npm run lint
+npm run test
+npm run build
+```
+
+The live ball and commentary streams load their persisted REST history before opening WebSockets. Chat replays through its public WebSocket stream. Each stream reconnects with its last applied sequence and discards duplicate frames. The browser keeps a bounded recent display; the backend retains the authoritative history.
+
+The live tab also shows a scorecard from `GET /api/matches/{id}/cycles/{cycle}/scorecard`. It refreshes when a committed ball arrives and every five seconds during quiet periods. Select an innings to view its batting and bowling figures; completed match records remain available in History.
+
+Ask the Match reads the selected cycle at the time each question is sent. It can explain the current match or give a clearly labeled tentative prediction; ask again after new deliveries for an updated view. Exact scores, results and player totals come from MySQL. If providers are unavailable, the backend returns its grounded answer without a model insight.
+
+New fans receive a verification link before an account is created. Configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, and `SMTP_FROM` in the backend run environment; `EMAIL_VERIFICATION_BASE_URL` should be the public frontend URL (defaults to `http://localhost:5173/`). Keep these server-side variables out of Vite and Git. The link opens the frontend with a one-use token in the URL fragment; the browser exchanges it for a session and removes the fragment. If SMTP is not configured or cannot send, signup returns HTTP 503 and no account is created.

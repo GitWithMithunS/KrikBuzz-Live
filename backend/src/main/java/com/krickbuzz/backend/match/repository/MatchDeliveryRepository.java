@@ -21,4 +21,7 @@ public interface MatchDeliveryRepository extends JpaRepository<MatchDelivery, De
     /** Reads every delivery in an over to derive authoritative runs. */
     List<MatchDelivery> findAllByMatchIdAndCycleAndInningsNumberAndOverNumberOrderBySeqAsc(
             String matchId, int cycle, int inningsNumber, int overNumber);
+
+    /** Reads the latest bounded deliveries for a live analysis snapshot. */
+    List<MatchDelivery> findByMatchIdAndCycleOrderBySeqDesc(String matchId, int cycle, Pageable page);
 }

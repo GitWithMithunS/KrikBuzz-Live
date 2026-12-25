@@ -4,6 +4,7 @@ import com.krickbuzz.backend.match.service.MatchService;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import java.time.Duration;
 import java.time.Instant;
@@ -15,6 +16,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.security.test.context.support.WithMockUser;
 
 @SpringBootTest(properties = {
         "JWT_SECRET=test-only-jwt-secret-32-bytes-minimum-123456",
@@ -27,6 +29,18 @@ class MatchIntegrationTest {
     @Autowired MatchService matches;
     @Autowired JdbcTemplate db;
     @Autowired MockMvc mvc;
+
+    /** Confirms an ADMIN request commits a ball through the manual control. */
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void adminCanSimulateOneBall() throws Exception {
+        long before = db.query("SELECT last_seq FROM match_state WHERE id='demo'", rs -> rs.next() ? rs.getLong(1) : 0L);
+        mvc.perform(post("/api/matches/demo/simulate")).andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.accepted").value(true));
+        long after = db.queryForObject("SELECT last_seq FROM match_state WHERE id='demo'", Long.class);
+        assertEquals(before + 1, after);
+        mvc.perform(post("/api/matches/missing/simulate")).andExpect(status().isNotFound());
+    }
 
     @Test
     void publicEndpointsValidateAndReturnCommittedBall() throws Exception {
@@ -56,6 +70,27 @@ class MatchIntegrationTest {
         int count = db.queryForObject("SELECT COUNT(*) FROM deliveries WHERE match_id='demo' AND seq>?", Integer.class, before);
         assertEquals(2, count);
         assertFalse(((List<?>) matches.matches().get("matches")).isEmpty());
+    }
+
+    /** Exposes the same persisted player totals while the current cycle is still running. */
+    @Test
+    void liveScorecardTracksCommittedBalls() throws Exception {
+        Map<String, Object> ball = matches.tick();
+        int cycle = ((Number) ball.get("cycle")).intValue();
+        Map<String, Object> card = matches.scorecard("demo", cycle);
+        assertEquals(22, ((List<?>) card.get("players")).size());
+        assertFalse(((List<?>) card.get("innings")).isEmpty());
+        mvc.perform(get("/api/matches/demo/cycles/{cycle}/scorecard", cycle))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cycle").value(cycle))
+                .andExpect(jsonPath("$.players.length()").value(22))
+                .andExpect(jsonPath("$.players[0].strikeRate").isString());
+        int scorecardRuns = ((List<Map<String, Object>>) card.get("players")).stream()
+                .mapToInt(player -> ((Number) player.get("runs")).intValue()).sum();
+        int persistedRuns = db.queryForObject("SELECT COALESCE(SUM(batting_runs),0) FROM player_match_summaries WHERE match_id='demo' AND cycle=?",
+                Integer.class, cycle);
+        assertEquals(persistedRuns, scorecardRuns);
+        mvc.perform(get("/api/matches/demo/cycles/999999/scorecard")).andExpect(status().isNotFound());
     }
 
     @Test

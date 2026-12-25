@@ -2,6 +2,39 @@
 
 Update this file at the end of every approved task/phase.
 
+## Deferred AI issues for the next development session
+
+The owner will commit the current working tree before further development. Keep these issues visible and address them after that commit:
+
+- A live Ask request returned HTTP 429 from both providers even with AI commentary disabled: Gemini `RESOURCE_EXHAUSTED` and Groq `rate_limit_exceeded`. The application cannot restore natural Ask answers or general chat moderation until provider capacity is available. Check each account's actual request, token and daily usage before changing routing or model settings. The local 30-second circuit cooldown does not reset provider quotas.
+- Continuous per-ball AI commentary exceeds the reported limits of 30 Gemini requests/minute and 10 Groq requests/minute, and may also exhaust daily quotas. Preserve the documented demo ball cadence while planning a configurable background AI request budget, with deterministic commentary for balls beyond that budget and capacity reserved for Ask and moderation. Do not assume slowing balls to five seconds fixes this: it still produces 12 balls/minute, and AI commentary was disabled during the reproduced 429s.
+- An earlier Groq Ask tool request returned HTTP 400 (`BadRequestException`) before the 429s. Its provider error code and tool-call cause are still unverified. Re-run the opt-in live match-tool smoke test only after quota is available; use safe status/code logs, not API keys or response bodies, for diagnosis.
+- Ask answers currently pass through model prose without mechanical fact verification, as requested by the owner. Evaluate live grounding, off-topic refusal, and prediction wording before claiming reliability. Chat must continue to reject uncertain messages with HTTP 503 during provider outages; the exact harmless-greeting fallback is intentionally narrow.
+- The prior backend audit found incomplete catch-all HTTP exception handling and missing diagnostics in some WebSocket and mail failure paths. Complete that logging/exception review as a separate bounded task.
+- **Before submitting to the portal:** Review the current temporary `MATCH_SIMULATOR_PERIOD_MS` default of 10,000 ms against the documented requirement of at least one ball every three seconds. Put an AI commentary request budget in place before restoring a compliant cadence and enabling commentary; verify the actual startup configuration and provider usage so accidentally enabling commentary cannot drain request or token quotas. If the budget is not ready, keep commentary disabled and document that limitation rather than silently claiming the AI commentary requirement is met. Update the contract and run a cadence check for the final chosen setup.
+
+Current local configuration has `AI_COMMENTARY_ENABLED=false`, a 10-second simulator default and a 10-second commentary scan default. These are temporary quota-protection settings; this documentation task did not change them. The next implementation phase waits for the owner's commit.
+
+## AI outage investigation
+
+The owner reproduced Ask the Match's database fallback and chat moderation 503 with AI commentary disabled. The old log showed Gemini failures only as `RuntimeException`, a Groq `BadRequestException` on one Ask request, and later Groq `RateLimitException` failures. `hi` was accepted, `hi idiot` was rejected, and `hey guys` received moderation-unavailable. Provider exceptions now classify nested SDK HTTP statuses and safe error codes, and router logs include purpose and exception class chain without logging prompts or secrets. Immediate retries on 429 were removed, and circuit failures now count once per provider request. A fresh operator-run Ask request confirmed both providers returned HTTP 429: Gemini `RESOURCE_EXHAUSTED`, Groq `rate_limit_exceeded`. This confirms current provider rate/quota limits are the immediate reason for Ask fallback and chat 503. The exact reason for the earlier Groq HTTP 400 remains unknown. The exact safe-greeting fallback now includes `hi` and `hey guys`; uncertain messages still fail with 503. The opt-in live smoke test reports the same safe diagnostics. Provider account quotas and reset times must be checked in the provider dashboards; tests without keys cannot determine them. `mvnw.cmd -q test` passed: 50 tests, zero failures or errors.
+
+## Ask the Match tool-calling revision
+
+The owner approved request-scoped Spring AI match tools in place of the phrase-matching and fact-placeholder answer path. `AskService` now validates the route match and optional explicit cycle, then lets Gemini or Groq choose read-only `MatchQuestionTools` methods. The tools expose current or historical innings, completed-cycle lookup, player totals and recent deliveries from `MatchService`; no arbitrary SQL or write tools are available. The model's final answer is returned without JSON parsing or prose substitution. Provider outages still return a labeled recorded score or result. Spring AI tool calls are capped at six total and two per tool. The earlier `AskFactCatalog`, `AskGuardrails` and structured-output router path were removed. Mocked tests include a full Spring AI tool-call round trip; the opt-in live test now checks one real tool round trip per provider. `mvnw.cmd -q test` passed against local MySQL. Live model behavior and grounding still require an operator-run evaluation with application keys; direct model prose is not mechanically verified against tool results.
+
+## Match-centre fixes after frontend integration
+
+Reworked Ask the Match after owner review. `AskService` now selects the cycle and blocks explicit code requests; `AskFactCatalog` exposes canonical stored statements; `AskGuardrails` validates a structured AI answer and substitutes approved fact references. Gemini invalid output now falls through to Groq before the recorded-snapshot fallback. The model composes the answer and labels it as fact, analysis, prediction, partial or out of scope. A small topic check is used only for outage fallback. The hand-written score/player answer branches and winner forecast were removed. Mocked-provider tests cover invalid statistics, unknown references, provider fallback, code refusal and historical-cycle selection. The full backend suite passed, followed by focused AI and integration tests after the final fallback adjustment.
+
+Ask the Match now reads a fresh selected-cycle snapshot for every question, including current innings, leading player figures and up to 12 recent deliveries. Exact scores and player totals remain backend-derived. The model can append a short natural insight rather than only echoing a database sentence; output with new digits or unsupported topics is discarded. Open match-analysis questions receive context, live forecasts are explicitly tentative, and match-related questions about missing data receive a partial answer. Coding and unrelated requests remain out of scope. The frontend now explains this behavior in the Ask panel. Focused AI boundary and integration tests cover the new paths. The full backend Maven test command, frontend lint, build and nine frontend tests passed after this change.
+
+Added a live scorecard on the match tab, above the ball-by-ball feed. `GET /api/matches/{id}/cycles/{cycle}/scorecard` returns the current stored innings and player totals, including an unfinished cycle; the original completed-only summary endpoint remains in place. The browser refreshes the scorecard on new balls and every five seconds, and fans can switch between innings. Batting rows include runs, balls, boundaries and strike rate; bowling rows include overs, runs, wickets and economy. The match integration test verifies the scorecard agrees with persisted player totals. No database schema changes were needed for this view.
+
+Improved the commentary system prompt to request varied live-cricket narration, with recorded runs/extras/wickets remaining authoritative. Provider outages and invalid model output now use varied outcome-based templates instead of raw delivery fields. Existing stored raw template rows are displayed as outcome-based lines by the frontend without changing the database. The live feed groups deliveries by cycle, innings and over and shows runs, wickets and score snapshots for each shown over. Gemini and Groq each passed the opt-in moderation smoke check in the JUnit environment; the backend now logs safe provider-presence and failure categories to diagnose application-run 503 responses without exposing keys or chat text. During a provider outage, a small exact set of harmless chat greetings and reactions is allowed by deterministic checks; uncertain messages still receive 503.
+
+FAN signup now creates a pending registration via Flyway V7 and sends a single-use 30-minute verification link through optional environment-configured SMTP. The account and JWT are created only after the link is confirmed. Signup returns HTTP 202; verification returns the normal auth response. SMTP is not yet configured in the shared shell, so a real inbox delivery was not exercised. Tests use a mocked sender. Frontend lint, tests and build pass; the backend full suite passed after these changes. Existing prior work and match data were preserved.
+
 ## Current status
 
 - [x] Initial frontend project created (React + JavaScript + Vite + Tailwind CSS 4; verify actual working tree).
@@ -14,16 +47,26 @@ Update this file at the end of every approved task/phase.
 - [x] Predictions and leaderboard.
 - [x] Chat.
 - [x] AI capabilities.
-- [ ] Frontend integration.
+- [x] Frontend integration (implemented and locally verified; awaiting owner review).
 - [ ] Testing and deployment.
 
 ## Current phase
 
-Phase 7 AI capabilities implemented; awaiting owner review before Phase 8.
+Phase 8 frontend integration implemented; awaiting owner review before Phase 9.
 
 ## Last completed task
 
-Phase 7 bounded prompts, grounded Ask the Match, and durable asynchronous commentary.
+Responsive React match centre, live replay streams, fan actions and historical summary views.
+
+## Phase 8 implementation
+
+Replaced the starter page with a responsive dark match centre. Feature panels cover signup/login, the backend's live score and ball feed, asynchronous commentary, future-over predictions, server-ranked leaderboard, moderated fan chat, grounded Ask the Match, and completed-cycle player summaries. The ADMIN control calls the documented simulation endpoint, which was added to the existing match controller with the existing ADMIN security rule. API URLs can use `VITE_API_BASE_URL`; the default Vite proxy serves `/api` and `/ws`. Tokens stay in tab-scoped session storage. React renders chat and AI text as text, without HTML insertion.
+
+`useReplayStream` seeds balls and commentary from REST, replays chat through its socket, reconnects with the last applied sequence, discards duplicates, and caps displayed events. The backend accepts both standard local Vite origins by default; setting `FRONTEND_ORIGIN` still restricts a deployed instance to the configured origin. A missing match card no longer crashes the prediction panel when the backend is starting. See `docs/PHASE8_PLAN.md` and `frontend/README.md`.
+
+`npm run lint`, `npm run test` (6 tests), and `npm run build` passed. `./mvnw.cmd -q test` passed 44 backend tests across 16 suites with no failures or errors. Browser verification at mobile and desktop widths showed the public match page; local Vite proxy served health and match REST reads and all three WebSocket handshakes. A separate `krickbuzz_phase8_test` MySQL schema was used for signed-in browser checks: signup, future-over prediction, grounded score answer, accepted moderated chat, session restoration and chat replay after reload, and leaderboard settlement all worked. The main `krickbuzz` database was not used for these writes. Temporary backend and Vite servers were stopped after verification.
+
+Limits: the initial ball-history REST request is not paginated and can grow across many preserved cycles. The browser check did not exercise a completed-cycle summary or an ADMIN account; the backend has integration coverage for summary persistence and ADMIN simulation. Reconnect cursor and duplicate helpers have focused tests, but browser network-disconnect behavior was not manually exercised. The WebSocket deployment remains single-instance as documented earlier.
 
 ## Phase 7 implementation
 

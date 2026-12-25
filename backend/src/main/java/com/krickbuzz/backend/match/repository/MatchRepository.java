@@ -256,14 +256,24 @@ public class MatchRepository {
 
     /** Reads the ordered player totals for one historical cycle. */
     public List<Map<String, Object>> summaryPlayers(String matchId, int cycle) {
+        Map<Long, PlayerMatchSummary> totals = summaries.findAllByMatchIdAndCycle(matchId, cycle).stream()
+                .collect(java.util.stream.Collectors.toMap(PlayerMatchSummary::getPlayerId, value -> value));
         return players.findAllByMatchIdAndCycleOrderByTeamAscBattingPositionAsc(matchId, cycle)
-                .stream().map(player -> MatchViews.player(player, summaries.findById(
-                        new PlayerSummaryId(matchId, cycle, player.getId())).orElseThrow())).toList();
+                .stream().map(player -> MatchViews.player(player, totals.get(player.getId()))).toList();
     }
 
     /** Reads both innings of a completed cycle. */
     public List<Map<String, Object>> summaryInnings(String matchId, int cycle) {
         return innings.findAllByMatchIdAndCycleOrderByNumber(matchId, cycle).stream().map(MatchViews::innings).toList();
+    }
+
+    /** Supplies a small chronological delivery window for match analysis. */
+    public List<Map<String, Object>> recentBalls(String matchId, int cycle) {
+        List<Map<String, Object>> newest = deliveries.findByMatchIdAndCycleOrderBySeqDesc(
+                matchId, cycle, PageRequest.of(0, 12)).stream().map(MatchViews::ball).toList();
+        List<Map<String, Object>> chronological = new ArrayList<>(newest);
+        java.util.Collections.reverse(chronological);
+        return chronological;
     }
 
     /** Loads a cycle for updates and lifecycle reads. */

@@ -52,11 +52,11 @@ public class CommentaryCoordinator {
             if (!store.claim(matchId, seq)) return;
             List<Map<String, Object>> balls = matches.ballRange(matchId, seq - 1, seq, 1);
             if (balls.size() != 1) throw new IllegalStateException("Committed ball missing for commentary");
-            String description = description(balls.getFirst());
+            AiServices.BallFacts facts = facts(matchId, seq, balls.getFirst());
             AiServices.CommentaryResult result;
-            try { result = ai.commentary(new AiServices.BallFacts(matchId, seq, description)).join(); }
+            try { result = ai.commentary(facts).join(); }
             catch (RuntimeException error) {
-                result = new AiServices.CommentaryResult("Delivery " + seq + ": " + description, "TEMPLATE");
+                result = new AiServices.CommentaryResult(ai.templateCommentary(facts), "TEMPLATE");
             }
             store.complete(matchId, seq, result);
         } catch (RuntimeException error) {
@@ -64,15 +64,16 @@ public class CommentaryCoordinator {
         } finally { capacity.release(); }
     }
 
-    /** Builds a compact factual description without user-supplied instructions. */
-    private String description(Map<String, Object> ball) {
+    /** Converts a committed delivery into structured facts for commentary. */
+    private AiServices.BallFacts facts(String matchId, long seq, Map<String, Object> ball) {
         @SuppressWarnings("unchecked") Map<String, Object> extras = (Map<String, Object>) ball.get("extras");
-        return "innings " + ball.get("innings") + ", over " + ball.get("over") + ", ball " + ball.get("ball")
-                + ", batter runs " + ball.get("batterRuns") + ", wide " + extras.get("wide")
-                + ", no-ball " + extras.get("noBall") + ", byes " + extras.get("bye")
-                + ", leg-byes " + extras.get("legBye") + ", penalty " + extras.get("penalty")
-                + ", total runs " + ball.get("totalRuns") + ", wicket " + ball.get("wicket")
-                + (ball.get("wicketKind") == null ? "" : " (" + ball.get("wicketKind") + ")") + ".";
+        return new AiServices.BallFacts(matchId, seq,
+                ((Number) ball.get("innings")).intValue(), ((Number) ball.get("over")).intValue(),
+                ((Number) ball.get("ball")).intValue(), ((Number) ball.get("batterRuns")).intValue(),
+                ((Number) extras.get("wide")).intValue(), ((Number) extras.get("noBall")).intValue(),
+                ((Number) extras.get("bye")).intValue(), ((Number) extras.get("legBye")).intValue(),
+                ((Number) extras.get("penalty")).intValue(), ((Number) ball.get("totalRuns")).intValue(),
+                (Boolean) ball.get("wicket"), (String) ball.get("wicketKind"));
     }
 
     /** Stops provider workers during application shutdown. */

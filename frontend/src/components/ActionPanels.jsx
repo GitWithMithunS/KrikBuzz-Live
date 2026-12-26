@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { matchPath, request } from '../services/api'
 import { predictionTarget } from '../services/predictionTarget'
 
@@ -67,27 +67,38 @@ export function LeaderboardPanel({ matchId }) {
 }
 
 /** Asks a match-scoped question grounded by the backend's stored statistics. */
-export function AskPanel({ matchId, token, cycles }) {
+export function AskPanel({ matchId, token, cycles, focusRequest = 0, onMascotMood = () => {} }) {
   const [question, setQuestion] = useState('')
   const [cycle, setCycle] = useState('')
   const [answer, setAnswer] = useState('')
   const [busy, setBusy] = useState(false)
+  const questionRef = useRef(null)
+  /** Focuses the question when the floating companion is activated. */
+  useEffect(() => {
+    if (!focusRequest) return
+    questionRef.current?.focus({ preventScroll: true })
+    questionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }, [focusRequest])
+
   /** Sends only a question and optional selected cycle to the backend. */
   const submit = async (event) => {
     event.preventDefault()
     setBusy(true)
+    onMascotMood('thinking')
     setAnswer('')
     try {
       const data = await request(matchPath(matchId, '/ask'), { method: 'POST', token, body: { question, ...(cycle ? { cycle: Number(cycle) } : {}) } })
       setAnswer(data.answer)
+      onMascotMood('ready')
     } catch (error) {
       setAnswer(error.message)
+      onMascotMood('error')
     } finally {
       setBusy(false)
     }
   }
   return <section className="panel ask-panel" aria-labelledby="ask-title"><div className="panel-heading"><div><span className="eyebrow">MATCH INTELLIGENCE</span><h2 id="ask-title">Ask the Match</h2></div><span className="panel-icon">✦</span></div><p className="panel-copy">Ask for the live score, match analysis, player figures, or a tentative prediction. Answers use the latest stored match snapshot when you ask.</p>
-    <form className="form-stack" onSubmit={submit}><label>Match cycle<select value={cycle} onChange={(event) => setCycle(event.target.value)}><option value="">Current match</option>{cycles.map((item) => <option value={item.cycle} key={item.cycle}>Match {item.cycle} · {item.format}</option>)}</select></label><label>Your question<textarea value={question} onChange={(event) => setQuestion(event.target.value)} maxLength={200} required rows={3} placeholder="Who looks better placed to win?" /></label><button className="primary-button" disabled={!token || busy || !matchId}>{!token ? 'Log in to ask' : busy ? 'Checking match data…' : 'Ask question'}</button></form>
+    <form className="form-stack" onSubmit={submit}><label>Match cycle<select value={cycle} onChange={(event) => setCycle(event.target.value)}><option value="">Current match</option>{cycles.map((item) => <option value={item.cycle} key={item.cycle}>Match {item.cycle} · {item.format}</option>)}</select></label><label>Your question<textarea ref={questionRef} value={question} onFocus={() => { if (!busy) onMascotMood('curious') }} onBlur={() => { if (!busy) onMascotMood('idle') }} onChange={(event) => setQuestion(event.target.value)} maxLength={200} required rows={3} placeholder="Who looks better placed to win?" /></label><button className="primary-button" disabled={!token || busy || !matchId}>{!token ? 'Log in to ask' : busy ? 'Checking match data…' : 'Ask question'}</button></form>
     {answer && <div className="answer-box" role="status"><span className="eyebrow">ANSWER</span><p>{answer}</p></div>}
   </section>
 }

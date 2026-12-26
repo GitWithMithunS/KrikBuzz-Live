@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { request } from '../services/api'
 
 /** Presents signup and login without exposing tokens to other page content. */
-export function AuthPanel({ session, onSession }) {
+export function AuthPanel({ onSession }) {
   const [mode, setMode] = useState('login')
   const [form, setForm] = useState({ name: '', email: '', password: '' })
   const [busy, setBusy] = useState(false)
@@ -27,8 +27,6 @@ export function AuthPanel({ session, onSession }) {
       setBusy(false)
     }
   }
-
-  if (session) return <div className="account-pill"><span className="avatar">{session.user.name?.slice(0, 1).toUpperCase()}</span><span><strong>{session.user.name}</strong><small>{session.user.role}</small></span><button type="button" className="text-button" onClick={() => onSession(null)}>Sign out</button></div>
 
   return <section className="panel auth-panel" aria-labelledby="auth-title">
     <div className="panel-heading"><div><span className="eyebrow">FAN ACCOUNT</span><h2 id="auth-title">Join the action</h2></div></div>

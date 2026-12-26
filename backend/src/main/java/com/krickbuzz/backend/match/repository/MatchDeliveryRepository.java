@@ -24,4 +24,7 @@ public interface MatchDeliveryRepository extends JpaRepository<MatchDelivery, De
 
     /** Reads the latest bounded deliveries for a live analysis snapshot. */
     List<MatchDelivery> findByMatchIdAndCycleOrderBySeqDesc(String matchId, int cycle, Pageable page);
+
+    /** Reads wicket deliveries to describe how each batter was dismissed. */
+    List<MatchDelivery> findByMatchIdAndCycleAndWicketTrueOrderBySeqAsc(String matchId, int cycle);
 }

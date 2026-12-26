@@ -145,6 +145,26 @@ Record important decisions here. New decisions should include date, status, cont
 - Decision: Record request purpose, HTTP status, short SDK error code, nested exception types and bounded failure category without logging provider response bodies or prompts. Rate-limit responses are not retried immediately. Count a failed provider request once toward its circuit threshold, even if the allowed retry was attempted.
 - Consequence: Runtime failures that previously appeared only as `RuntimeException` can now be distinguished when the SDK preserves an HTTP status or error code. A provider failure without a typed cause or safe status still appears as `UNKNOWN`; the operator must use an opt-in live test or provider dashboard to determine more.
 
+### D-035 — Local containers and deployment boundary
+- Status: Local packaging implemented; public backend host pending owner decision
+- Decision: Keep the modular monolith as one backend instance with a persistent MySQL database. Package it and the Vite frontend separately; provide local Docker Compose and a Vercel frontend SPA configuration. Do not add distributed WebSocket infrastructure or switch the backend to a serverless execution model for packaging convenience.
+- Consequence: The Docker images and public deployment still require runtime validation. Vercel can host the frontend; its beta Container Runtime scales idle instances down and may pause the in-process match simulator. A continuously live month-long demo needs an always-on backend host and hosted MySQL, or explicit acceptance of those pauses.
+
+### D-036 — Ask the Match companion
+- Status: Implemented for owner review
+- Decision: Show an original, draggable cricket-ball mascot across the match centre. Keep the answer in the existing Ask panel; use the mascot for question focus, thinking, answer, error and wicket reactions. Save only its relative screen position in local storage, support touch and keyboard movement, and respect reduced-motion settings.
+- Consequence: The companion is presentation only and cannot change match facts or AI responses.
+
+### D-037 — Frontend wicket alerts
+- Status: Superseded by D-038 for background delivery
+- Decision: Detect fresh wicket deliveries from the existing ordered ball stream. Skip initial history, deduplicate by sequence, and show a dismissible in-app alert while the page is open. Offer browser notifications when the fan explicitly grants permission; keep an alert toggle in local storage.
+- Consequence: This frontend-only feature does not deliver notifications when the page is closed or the device has no connection. Background push requires a separate service worker, subscription storage and server-side publisher; that work is deferred.
+
+### D-038 — Background wicket push and profile settings
+- Status: Implemented for owner review
+- Decision: Keep the existing in-app wicket notice and add opt-in Web Push for signed-in fans. Store browser subscriptions under the account, send only committed wickets from a background worker, and advance a persisted delivery cursor so restarts can resume scanning. Keep VAPID private material in backend environment variables. Put background push, in-app notices and the Ask companion visibility in Profile → Settings; save the pet preference locally.
+- Consequence: Push requires a live backend, internet access, HTTPS in deployment and browser permission. The worker uses best-effort delivery with a per-subscription timeout; transient push-service failure can still lose an individual notice. The existing match and WebSocket delivery do not wait for push.
+
 ## Decisions requiring user approval
 
 ### D-008 — Demo match lifecycle across formats

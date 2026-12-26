@@ -21,7 +21,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
 
-@SpringBootTest(properties = {"JWT_SECRET=test-only-jwt-secret-32-bytes-minimum-123456", "match.simulator.enabled=false", "ai.commentary.enabled=false", "SMTP_HOST=mail.test", "SMTP_FROM=verify@example.test"})
+@SpringBootTest(properties = {"JWT_SECRET=test-only-jwt-secret-32-bytes-minimum-123456", "match.simulator.enabled=false", "ai.commentary.enabled=false", "SMTP_FROM=verify@example.test"})
 @AutoConfigureMockMvc
 class AuthIntegrationTest {
     @Autowired MockMvc mvc;

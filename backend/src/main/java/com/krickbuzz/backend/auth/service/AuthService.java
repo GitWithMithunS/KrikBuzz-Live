@@ -31,9 +31,12 @@ import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Service
 public class AuthService {
+    private static final Logger log = LoggerFactory.getLogger(AuthService.class);
     private static final SecureRandom random = new SecureRandom();
     private final UserRepository users;
     private final PendingSignupRepository pending;
@@ -75,10 +78,19 @@ public class AuthService {
     /** Consumes a valid link and activates its FAN account exactly once. */
     @Transactional
     public AuthResponse verifyEmail(String token) {
-        if (token == null || !token.matches("[0-9a-fA-F]{64}")) throw new InvalidVerificationException();
+        if (token == null || !token.matches("[0-9a-fA-F]{64}")) {
+            log.warn("Email verification rejected: malformed token");
+            throw new InvalidVerificationException();
+        }
         PendingSignup registration = pending.lockByTokenHash(tokenHash(token.toLowerCase(Locale.ROOT)))
-                .orElseThrow(InvalidVerificationException::new);
-        if (!registration.getExpiresAt().isAfter(Instant.now())) throw new InvalidVerificationException();
+                .orElseThrow(() -> {
+                    log.warn("Email verification rejected: token not found or already used");
+                    return new InvalidVerificationException();
+                });
+        if (!registration.getExpiresAt().isAfter(Instant.now())) {
+            log.warn("Email verification rejected: expired token");
+            throw new InvalidVerificationException();
+        }
         if (users.existsByEmail(registration.getEmail())) throw new DuplicateEmailException();
         UserAccount user = users.saveAndFlush(new UserAccount(registration.getEmail(),
                 registration.getPasswordHash(), registration.getDisplayName()));

@@ -84,7 +84,10 @@ class MatchIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.cycle").value(cycle))
                 .andExpect(jsonPath("$.players.length()").value(22))
-                .andExpect(jsonPath("$.players[0].strikeRate").isString());
+                .andExpect(jsonPath("$.players[0].strikeRate").isString())
+                .andExpect(jsonPath("$.players[0].battingAverage").isString())
+                .andExpect(jsonPath("$.players[0].bowlingAverage").isString())
+                .andExpect(jsonPath("$.innings[0].runRate").isString());
         int scorecardRuns = ((List<Map<String, Object>>) card.get("players")).stream()
                 .mapToInt(player -> ((Number) player.get("runs")).intValue()).sum();
         int persistedRuns = db.queryForObject("SELECT COALESCE(SUM(batting_runs),0) FROM player_match_summaries WHERE match_id='demo' AND cycle=?",
@@ -109,6 +112,16 @@ class MatchIntegrationTest {
         Map<String, Object> summary = matches.summary("demo", startCycle);
         assertEquals(22, ((List<?>) summary.get("players")).size());
         assertNotNull(summary.get("result"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> playerRows = (List<Map<String, Object>>) summary.get("players");
+        List<Map<String, Object>> dismissed = playerRows.stream().filter(player -> Boolean.TRUE.equals(player.get("dismissed"))).toList();
+        assertFalse(dismissed.isEmpty());
+        for (Map<String, Object> player : dismissed) {
+            assertInstanceOf(Map.class, player.get("dismissal"));
+            Map<?, ?> dismissal = (Map<?, ?>) player.get("dismissal");
+            assertNotNull(dismissal.get("bowler"));
+            if ("CAUGHT".equals(dismissal.get("kind"))) assertNotNull(dismissal.get("fielder"));
+        }
         int inningsRuns = db.queryForObject("SELECT COALESCE(SUM(runs),0) FROM innings WHERE match_id='demo' AND cycle=?",
                 Integer.class, startCycle);
         int deliveryRuns = db.queryForObject("SELECT COALESCE(SUM(total_runs),0) FROM deliveries WHERE match_id='demo' AND cycle=?",

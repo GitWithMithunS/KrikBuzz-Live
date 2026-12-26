@@ -1,0 +1,53 @@
+services:
+  db:
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: krickbuzz
+      MYSQL_USER: krickbuzz_app
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in an ignored .env file}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in an ignored .env file}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_ROOT_PASSWORD mysqladmin ping -h localhost --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: db
+      DB_URL: jdbc:mysql://db:3306/krickbuzz
+      DB_USERNAME: krickbuzz_app
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in an ignored .env file}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET with at least 32 bytes}
+      FRONTEND_ORIGIN: http://localhost:5173
+      EMAIL_VERIFICATION_BASE_URL: http://localhost:5173/
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      MATCH_SIMULATOR_PERIOD_MS: ${MATCH_SIMULATOR_PERIOD_MS:-10000}
+      AI_COMMENTARY_ENABLED: ${AI_COMMENTARY_ENABLED:-false}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      PUSH_VAPID_PUBLIC_KEY: ${PUSH_VAPID_PUBLIC_KEY:-}
+      PUSH_VAPID_PRIVATE_KEY: ${PUSH_VAPID_PRIVATE_KEY:-}
+      PUSH_VAPID_SUBJECT: ${PUSH_VAPID_SUBJECT:-}
+    ports:
+      - "8080:8080"
+
+  frontend:
+    build: ./frontend
+    depends_on:
+      - backend
+    ports:
+      - "5173:8080"
+
+volumes:
+  mysql_data:

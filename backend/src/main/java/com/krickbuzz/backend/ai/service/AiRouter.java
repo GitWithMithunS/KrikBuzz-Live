@@ -45,8 +45,7 @@ public class AiRouter {
 
     /** Applies one retry, latency metrics, and a provider-specific circuit. */
     private String tryProvider(AiProvider provider, AiRequest request) {
-        Circuit circuit = circuits.computeIfAbs
-        ent(provider.name(), ignored -> new Circuit());
+        Circuit circuit = circuits.computeIfAbsent(provider.name(), ignored -> new Circuit());
         if (!circuit.allow()) {
             log.debug("AI provider {} circuit is open for {}", provider.name(), request.purpose());
             return null;

@@ -2,6 +2,50 @@
 
 Update this file at the end of every approved task/phase.
 
+## Profile settings and wicket push
+
+Added Profile → Settings with saved switches for background wicket push, in-app wicket notices and the draggable Ask companion. The frontend service worker displays wicket notifications when the page is backgrounded or closed and returns the fan to the match centre on tap. A manifest and icon support installation. The old in-page browser notification path was removed to avoid duplicate notices. The live scorecard also marks the two active batters and current bowler with small green dots.
+
+Backend Flyway V8 stores account-owned push subscriptions and a match delivery cursor. The new push module exposes a public VAPID configuration read and authenticated subscribe/remove operations, validates trusted browser push hosts, and encrypts notifications using Web Push. A background worker scans committed balls after match events and periodically after restart; it never delays simulation or WebSocket publication. No VAPID keys are stored in the repository. Push remains unavailable until the operator supplies the three `PUSH_VAPID_*` values. End-to-end delivery to a real browser push service still needs deployment validation.
+
+Verification: `./mvnw.cmd -q test` passed 59 backend tests across 21 suites against local MySQL, including the new subscription security, cursor, VAPID encryption and wicket scan tests. `npm test` passed 18 frontend tests; `npm run lint`, `npm run build`, and `git diff --check` passed. A real push service/browser delivery was not exercised because no operator VAPID keys are configured in this run.
+
+## Interactive companion and wicket alerts
+
+The cricket-ball companion now remains visible on every match-centre tab. It blinks, waves on tap, looks curious while a question is focused, thinks during an Ask request, reacts to success or error, and celebrates a new wicket. It still moves by pointer or arrow keys and honours reduced-motion settings. Tapping it from another tab opens and focuses Ask the Match.
+
+Fresh committed wicket balls now produce a dismissible in-app alert; initial history does not. The alert can be muted locally, and an explicit button requests optional browser notification permission for alerts while the page is open. No backend, API, service worker or push implementation changed. Frontend tests passed 13/13, lint passed, and the production build passed. The 390px mobile app showed the alert controls and floating mascot. A real wicket, touch hardware, a live AI response and device notification permission were not exercised in this UI check.
+
+## Ask the Match companion
+
+Added an original cricket-ball mascot to the Ask panel. It can be dragged with touch or mouse, moved with arrow keys, and tapped to focus the question field. Its position is saved locally and clamped to the visible window. It animates while an answer is pending and briefly celebrates or reacts to an error when the request completes; the answer remains in the existing accessible answer box. Reduced-motion preferences disable its animations. No backend or API behavior changed. Frontend tests passed 10/10, lint passed, and the production build passed. The running app was inspected at 390px mobile and 1280px desktop widths; the mascot stayed within the viewport, a pointer drag moved it, and tapping it brought the Ask field into view. Touch hardware and a live AI response were not exercised in that inspection.
+
+## Bounded fan chat
+
+The fan chat message list has a fixed desktop height and a smaller mobile height, with its own vertical scrollbar. The input remains below the list. New messages scroll into view while the fan is near the bottom; scrolling up to read older messages pauses that behavior. The rendered panel was checked at desktop and 390px mobile widths. Frontend tests passed 10/10, lint and production build passed.
+
+## Header profile layout
+
+The signed-in profile is now an aligned header control with a full-name dropdown, account role and Sign out. The header stays visible while scrolling. On narrow screens, the control shows the avatar and chevron while the full name remains in the dropdown. The menu closes on an outside click or Escape. The revised signed-in desktop layout was inspected in the running Chrome app. Frontend tests passed 10/10; lint and production build passed.
+
+## Dismissal detail and scorecard alignment
+
+Live and archived batting rows now describe each dismissal from its stored wicket delivery and cycle roster, naming the bowler and fielder when recorded. The scorecard response adds nullable `dismissal:{kind,bowler,fielder}` to each player. The current simulator produces bowled and caught wickets; missing participants are never guessed. Numeric table headers and values now share right alignment, including archived batting and bowling tables. `MatchIntegrationTest` and `MatchViewsTest` passed 6/6; frontend tests passed 10/10, lint and build passed. The running app was checked for named live and archived dismissals and matching computed column alignment.
+
+## Scorecard and mobile layout update
+
+The account menu now sits in the header profile, with Sign out inside it. Live and completed scorecards show backend-calculated batting average (runs per dismissal), bowling average (runs conceded per credited wicket), and innings current run rate (runs per six legal balls). The ball feed shows the cumulative innings run rate at each displayed over snapshot. Undefined averages display as `—`. Completed match history separates batting, bowling and fielding statistics. Mobile tabs fit without page-wide horizontal scrolling; the archive list has its own bounded scroll area so a selected summary is reachable. Match view tests passed 6/6; frontend tests passed 9/9, lint and production build passed. Mobile widths were inspected in the running app.
+
+## Email verification diagnosis
+
+Signup mail delivery now checks the effective `spring.mail.host`, so the configured Brevo default works without an explicit `SMTP_HOST` in the IntelliJ run configuration. Verification failures log only a reason category, never the token. The reported rejected link was from an earlier signup request: a second request had replaced its single-use token, and the newest link verified successfully. `AuthIntegrationTest` passed all five tests after a clean Maven rebuild. A live SMTP delivery and link click were confirmed by the project owner.
+
+## Phase 9 quality and deployment preparation (in progress)
+
+The full backend suite passed on local MySQL: 50 tests, zero failures, errors or skips (16 current-run Surefire reports; an older opt-in live AI report is excluded). The existing 50-client WebSocket integration test delivered a committed ball to every client and measured 134 ms from the simulation call to the last client in this local run; it also verified ordered reconnect replay. Frontend `npm test` passed nine tests, `npm run lint` passed, and `npm run build` passed. The backend packaged successfully with `./mvnw.cmd -q '-Dmaven.test.skip=true' package`. In a separate process restart check using `krickbuzz_phase9_test`, the temporary backend was stopped and started on port 18080. The sequence observed before shutdown was 8; after restart, REST returned balls beginning at 9 and a new WebSocket client replayed `seq=9`, `type=ball`. Both temporary processes were stopped after the check. AI commentary was disabled and no provider calls were made.
+
+Added multi-stage backend and frontend Dockerfiles, an Nginx SPA and `/api`/`/ws` proxy configuration, a local MySQL/backend/frontend Compose stack, an ignored environment example, a Vercel SPA rewrite, a runnable root README, and `docs/DEPLOYMENT.md`. `docker compose config --quiet` passed with temporary test values, and `frontend/vercel.json` parsed as JSON. Docker Desktop's daemon was unavailable, so image builds and Compose startup are unverified. Vercel is the preferred frontend host; the owner is deciding whether the continuously running backend should use an always-on host or Vercel's beta container runtime, which scales idle instances down. Hosted MySQL and SMTP must also be supplied for a public demo. No deployment was attempted. The temporary 10-second simulator cadence and disabled AI commentary remain unchanged while AI rate limits are resolved.
+
 ## Deferred AI issues for the next development session
 
 The owner will commit the current working tree before further development. Keep these issues visible and address them after that commit:
@@ -13,7 +57,7 @@ The owner will commit the current working tree before further development. Keep 
 - The prior backend audit found incomplete catch-all HTTP exception handling and missing diagnostics in some WebSocket and mail failure paths. Complete that logging/exception review as a separate bounded task.
 - **Before submitting to the portal:** Review the current temporary `MATCH_SIMULATOR_PERIOD_MS` default of 10,000 ms against the documented requirement of at least one ball every three seconds. Put an AI commentary request budget in place before restoring a compliant cadence and enabling commentary; verify the actual startup configuration and provider usage so accidentally enabling commentary cannot drain request or token quotas. If the budget is not ready, keep commentary disabled and document that limitation rather than silently claiming the AI commentary requirement is met. Update the contract and run a cadence check for the final chosen setup.
 
-Current local configuration has `AI_COMMENTARY_ENABLED=false`, a 10-second simulator default and a 10-second commentary scan default. These are temporary quota-protection settings; this documentation task did not change them. The next implementation phase waits for the owner's commit.
+Current local configuration has `AI_COMMENTARY_ENABLED=false`, a 10-second simulator default and a 10-second commentary scan default. These are temporary quota-protection settings; Phase 9 preparation did not change them. The owner committed the earlier work before Phase 9 began.
 
 ## AI outage investigation
 
@@ -52,11 +96,11 @@ FAN signup now creates a pending registration via Flyway V7 and sends a single-u
 
 ## Current phase
 
-Phase 8 frontend integration implemented; awaiting owner review before Phase 9.
+Phase 9 quality and deployment preparation is in progress. Local builds, tests, WebSocket scale/replay, and restart checks passed. Container runtime and public deployment still need validation after backend hosting and hosted MySQL are selected.
 
 ## Last completed task
 
-Responsive React match centre, live replay streams, fan actions and historical summary views.
+Phase 9 local quality checks and deployment packaging; see the section at the top of this file.
 
 ## Phase 8 implementation
 

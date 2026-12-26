@@ -67,7 +67,7 @@ public class SecurityConfiguration {
                 .cors(Customizer.withDefaults())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/health", "/api/auth/signup", "/api/auth/login", "/api/auth/verify-email",
+                        .requestMatchers("/api/health", "/api/push/config", "/api/auth/signup", "/api/auth/login", "/api/auth/verify-email",
                                 "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html", "/actuator/health", "/ws", "/ws/**").permitAll()
                         .requestMatchers("/api/matches/*/simulate").hasRole("ADMIN")
                         .requestMatchers("/api/matches/*/chat", "/api/matches/*/ask").hasAnyRole("FAN", "ADMIN")

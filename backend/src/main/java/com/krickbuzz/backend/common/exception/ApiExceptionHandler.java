@@ -4,6 +4,7 @@ import com.krickbuzz.backend.common.dto.ApiError;
 import com.krickbuzz.backend.auth.service.AuthService;
 import com.krickbuzz.backend.auth.service.VerificationMailer;
 import com.krickbuzz.backend.match.service.MatchService;
+import com.krickbuzz.backend.push.service.PushSubscriptionService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -14,6 +15,12 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
+    /** Reports that background notifications need server VAPID configuration. */
+    @ExceptionHandler(PushSubscriptionService.PushUnavailable.class)
+    ResponseEntity<ApiError> pushUnavailable(PushSubscriptionService.PushUnavailable error) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(ApiError.of("PUSH_UNAVAILABLE", "Background notifications are not configured"));
+    }
     /** Maps an unknown match or cycle to 404. */
     @ExceptionHandler(MatchService.MatchNotFound.class)
     ResponseEntity<ApiError> missingMatch(MatchService.MatchNotFound error) {

@@ -258,8 +258,14 @@ public class MatchRepository {
     public List<Map<String, Object>> summaryPlayers(String matchId, int cycle) {
         Map<Long, PlayerMatchSummary> totals = summaries.findAllByMatchIdAndCycle(matchId, cycle).stream()
                 .collect(java.util.stream.Collectors.toMap(PlayerMatchSummary::getPlayerId, value -> value));
-        return players.findAllByMatchIdAndCycleOrderByTeamAscBattingPositionAsc(matchId, cycle)
-                .stream().map(player -> MatchViews.player(player, totals.get(player.getId()))).toList();
+        List<MatchPlayer> roster = players.findAllByMatchIdAndCycleOrderByTeamAscBattingPositionAsc(matchId, cycle);
+        Map<Long, String> names = roster.stream().collect(java.util.stream.Collectors.toMap(
+                MatchPlayer::getId, MatchPlayer::getDisplayName));
+        Map<Long, Map<String, Object>> dismissals = new java.util.HashMap<>();
+        deliveries.findByMatchIdAndCycleAndWicketTrueOrderBySeqAsc(matchId, cycle).forEach(ball ->
+                dismissals.putIfAbsent(ball.getStrikerId(), MatchViews.dismissal(ball, names)));
+        return roster.stream().map(player -> MatchViews.player(player, totals.get(player.getId()),
+                dismissals.get(player.getId()))).toList();
     }
 
     /** Reads both innings of a completed cycle. */

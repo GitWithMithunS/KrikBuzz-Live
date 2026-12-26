@@ -16,7 +16,7 @@ public class VerificationMailer {
     private final String baseUrl;
 
     public VerificationMailer(ObjectProvider<JavaMailSender> senders,
-                              @Value("${SMTP_HOST:}") String host,
+                              @Value("${spring.mail.host:}") String host,
                               @Value("${app.email-verification.from}") String from,
                               @Value("${app.email-verification.base-url}") String baseUrl) {
         this.senders = senders;
